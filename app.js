@@ -469,6 +469,15 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             });
         }
 
+        function refreshHomeSummaryMonth() {
+            if (document.hidden || !window.canManageInventory() || !homeSummaryMonth || homeSummaryMonth === malaysiaDate().slice(0, 7)) return;
+            dirtyViews.add('dashboard');
+            if (activeView === 'dashboard') scheduleActiveViewRender();
+        }
+        setInterval(refreshHomeSummaryMonth, 60000);
+        document.addEventListener('visibilitychange', refreshHomeSummaryMonth);
+        window.addEventListener('focus', refreshHomeSummaryMonth);
+
         function normalizePhotos(item) {
             const cached = normalizedPhotoCache.get(item);
             if (cached) return cached;

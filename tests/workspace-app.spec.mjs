@@ -189,3 +189,20 @@ for (const width of [390,1280]) {
         await expect(page.locator('#popup-report-count')).toHaveText('0');
     });
 }
+
+test('home month refreshes while idle and when returning to the tab', async ({page}) => {
+    await page.clock.install({time:new Date('2027-01-31T23:59:30+08:00')});
+    await boot(page);
+    await expect(page.locator('#home-summary-month')).toHaveText('2027 年 01 月 · 本月摘要');
+    await page.clock.fastForward(61000);
+    await expect(page.locator('#home-summary-month')).toHaveText('2027 年 02 月 · 本月摘要');
+    await expect(page.locator('#home-monthly-new-orders')).toHaveText('0');
+    await expect(page.locator('#home-monthly-completed')).toHaveText('0');
+    await expect(page.locator('#home-monthly-sold')).toHaveText('0');
+    await page.clock.setFixedTime(new Date('2027-03-01T00:01:00+08:00'));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('#home-summary-month')).toHaveText('2027 年 03 月 · 本月摘要');
+    await page.locator('#home-monthly-sales-button').click();
+    await expect(page.locator('#popup-report-start-date')).toHaveValue('2027-03-01');
+    await expect(page.locator('#popup-report-end-date')).toHaveValue('2027-03-31');
+});
