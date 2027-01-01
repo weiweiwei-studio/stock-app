@@ -42,6 +42,7 @@ for (const width of [390, 1280]) {
         await boot(page);
         await page.evaluate(() => window.switchView('allocation'));
         await expect(page.locator('.workspace-piece')).toHaveCount(2);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
         await page.locator('#allocation-garment-search').fill('Bonnet');
         await expect(page.locator('#alloc-summary-text')).toHaveText('符合條件的未售商品：2 件');
         await page.locator('#btn-export-pdf').click();
@@ -66,7 +67,8 @@ for (const width of [390, 1280]) {
         await page.evaluate(() => window.switchView('settings'));
         await page.locator('#catalog-search').fill('2ACC013');
         await expect(page.locator('#sku-price-2ACC013')).toHaveValue('239');
-        expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
         expect(errors).toEqual([]);
     });
 }
+

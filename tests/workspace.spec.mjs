@@ -60,7 +60,7 @@ for (const width of [390, 1280]) {
         await expect(page.locator('#inventory-piece-grid')).toBeHidden();
         await page.getByRole('button', { name: '單件卡片', exact: true }).click();
         await expect(page.locator('#allocation-garment-search')).toHaveValue('2ACC013-001');
-        expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
     });
 }
 
@@ -79,7 +79,7 @@ test('catalog search retains dirty price drafts and details warn before closing'
     await expect(page.locator('#catalog-empty')).toBeVisible();
     await page.locator('#catalog-search').fill('bonnet');
     await expect(price).toHaveValue('249');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
     await page.evaluate(() => window.openDetailModal('batch-a', 2));
     await page.locator('#detail-notes').fill('unsaved');
     page.once('dialog', dialog => dialog.dismiss());
