@@ -39,6 +39,61 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         const dbFirestore = getFirestore(app);
         const storage = getStorage(app);
 
+        let signedInUser = null;
+        let staffProfile = null;
+        let authGeneration = 0;
+        let employeeRefreshTimer = null;
+        let employeeRefreshPending = null;
+        let employeeApiPromise = null;
+        window.canManageInventory = () => Boolean(signedInUser && isAuthorizedAdmin(signedInUser));
+        const isEmployee = () => Boolean(signedInUser && staffProfile);
+        const workOrderActor = () => ({ uid: signedInUser?.uid || ADMIN_EMAIL, name: staffProfile?.name || '管理員' });
+        function employeeApi() {
+            employeeApiPromise ||= import('https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js').then(({ getFunctions, httpsCallable }) => {
+                const service = getFunctions(app, 'asia-southeast1');
+                return { workspace: httpsCallable(service, 'employeeWorkspace'), save: httpsCallable(service, 'employeeSaveWorkOrder') };
+            }).catch(error => { employeeApiPromise = null; throw error; });
+            return employeeApiPromise;
+        }
+        async function refreshEmployeeWorkspace() {
+            if (!isEmployee()) return;
+            if (employeeRefreshPending) return employeeRefreshPending;
+            const generation = authGeneration;
+            const pending = (async () => {
+                const api = await employeeApi();
+                let cursor = null, settings, items = [], pages = 0;
+                do {
+                    const response = (await api.workspace({ cursor })).data;
+                    items.push(...response.items);
+                    settings ||= response.settings;
+                    cursor = response.cursor;
+                    if (++pages > 100) throw new Error('資料量超過單次讀取上限，請聯絡管理員。');
+                } while (cursor);
+                if (generation !== authGeneration || !isEmployee()) return;
+                db = items;
+                appSettings = { ...appSettings, ...settings, weekly_goals: {} };
+                updateDropdowns();
+                markAllViewsDirty();
+                scheduleActiveViewRender();
+                document.getElementById('employee-refresh-status').textContent = `資料更新：${new Date().toLocaleTimeString('zh-TW')}`;
+            })();
+            employeeRefreshPending = pending;
+            try { await pending; }
+            finally { if (employeeRefreshPending === pending) employeeRefreshPending = null; }
+        }
+        window.refreshEmployeeWorkspace = () => refreshEmployeeWorkspace().catch(error => showOperationToast(error.message || '更新失敗，請稍後再試。', true));
+        function applyAccessUI() {
+            document.body.dataset.role = isEmployee() ? 'employee' : 'admin';
+            ['nav-dashboard','mobile-nav-dashboard','nav-settings','mobile-nav-settings'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', isEmployee()));
+            document.getElementById('employee-refresh').classList.toggle('hidden', !isEmployee());
+            document.getElementById('new-item-price').disabled = isEmployee();
+            document.getElementById('new-item-quantity').max = isEmployee() ? '100' : '';
+            ['edit-itemName','edit-styleSku','edit-category','edit-price'].forEach(id => { document.getElementById(id).disabled = isEmployee(); });
+            document.querySelectorAll('#edit-status option').forEach(option => { option.disabled = isEmployee() && ['Sold','Partial Sold'].includes(option.value); });
+        }
+        function recordWorkOrderRevision(transaction, itemRef, version, action, fields) {
+            transaction.set(doc(collection(itemRef, 'work_order_revisions'), String(version)), { version, action, actor: workOrderActor(), at: serverTimestamp(), fields });
+        }
         let db = [];
         let archivedItems = [];
         let calendarMode = 'production'; 
@@ -178,7 +233,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             statusEl.innerText = "Initializing...";
             document.getElementById('form-month-input').value = new Date().toLocaleString('en-US', { month: 'short', year: 'numeric' });
             const loginForm = document.getElementById('login-form');
-            document.getElementById('login-email').value = ADMIN_EMAIL;
+            document.getElementById('login-email').value = '';
 
             if (!auth) return;
 
@@ -205,27 +260,44 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             });
 
             onAuthStateChanged(auth, async (user) => {
-                if (user && !isAuthorizedAdmin(user)) {
-                    await signOut(auth);
-                    showAuthScreen('此帳號沒有系統權限。');
-                    return;
-                }
-
-                if (user) {
-                    document.getElementById('signed-in-email').innerText = user.email || ADMIN_EMAIL;
+                const generation = ++authGeneration;
+                stopListeners();
+                signedInUser = null;
+                staffProfile = null;
+                if (!user) { showAuthScreen(); return; }
+                try {
+                    if (!isAuthorizedAdmin(user)) {
+                        const profile = await getDoc(doc(dbFirestore, 'staff_accounts', user.uid));
+                        if (generation !== authGeneration) return;
+                        if (!profile.exists() || profile.data().enabled !== true || !profile.data().name) throw new Error('此帳號沒有系統權限。');
+                        staffProfile = { name: profile.data().name };
+                    }
+                    signedInUser = user;
+                    applyAccessUI();
+                    if (isEmployee()) await refreshEmployeeWorkspace();
+                    if (generation !== authGeneration) return;
+                    document.getElementById('signed-in-email').innerText = staffProfile ? `${staffProfile.name} · 員工` : user.email || ADMIN_EMAIL;
                     document.getElementById('auth-screen').classList.add('hidden');
                     document.body.classList.remove('auth-pending');
-                    statusEl.innerText = "Connected";
-                    statusEl.className = "ml-2 px-2 py-0.5 rounded text-[10px] bg-green-100 text-green-600";
-                    if (!chartsInitialized) {
-                        initCharts();
-                        chartsInitialized = true;
+                    statusEl.innerText = 'Connected';
+                    statusEl.className = 'ml-2 px-2 py-0.5 rounded text-[10px] bg-green-100 text-green-600';
+                    if (isEmployee()) {
+                        window.switchView('production');
+                        employeeRefreshTimer = setInterval(() => {
+                            if (document.hidden || ['add-modal','edit-modal'].some(id => !document.getElementById(id).classList.contains('hidden'))) return;
+                            window.refreshEmployeeWorkspace();
+                        }, 60000);
+                    } else {
+                        if (!chartsInitialized) { initCharts(); chartsInitialized = true; }
+                        startListeners();
+                        window.updateRole();
                     }
-                    if (!unsubscribeSettings && !unsubscribeStock) startListeners();
-                    window.updateRole();
-                } else {
-                    stopListeners();
-                    showAuthScreen();
+                } catch (error) {
+                    if (generation !== authGeneration) return;
+                    signedInUser = null;
+                    staffProfile = null;
+                    await signOut(auth);
+                    showAuthScreen(error.code === 'permission-denied' ? '此帳號沒有系統權限，請聯絡管理員。' : error.message || '員工服務尚未啟用，請聯絡管理員。');
                 }
             });
         });
@@ -293,6 +365,10 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         }
 
         function stopListeners() {
+            if (employeeRefreshTimer) clearInterval(employeeRefreshTimer);
+            employeeRefreshTimer = null;
+            employeeRefreshPending = null;
+            ['add-modal','edit-modal','detail-modal','production-pieces-modal'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
             if (unsubscribeSettings) unsubscribeSettings();
             if (unsubscribeStock) unsubscribeStock();
             unsubscribeSettings = null;
@@ -484,8 +560,9 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                 contentType: 'image/webp',
                 cacheControl: 'public,max-age=31536000,immutable'
             };
-            const fullRef = ref(storage, `photos/full/${uniqueId}_${safeLabel}.webp`);
-            const thumbnailRef = ref(storage, `photos/thumbnails/${uniqueId}_${safeLabel}.webp`);
+            const photoRoot = isEmployee() ? `photos/staff/${signedInUser.uid}` : 'photos';
+            const fullRef = ref(storage, `${photoRoot}/full/${uniqueId}_${safeLabel}.webp`);
+            const thumbnailRef = ref(storage, `${photoRoot}/thumbnails/${uniqueId}_${safeLabel}.webp`);
             const [fullSnapshot, thumbnailSnapshot] = await Promise.all([
                 uploadBytes(fullRef, optimized.full.blob, metadata),
                 uploadBytes(thumbnailRef, optimized.thumbnail.blob, metadata)
@@ -1277,7 +1354,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                     const fullUrl = safeImageUrl(p.url);
                     if (!displayUrl) return;
                     renderedImages++;
-                    reelHTML += `<img src="${escapeHtml(displayUrl)}" loading="lazy" decoding="async" fetchpriority="low" width="36" height="48" class="reel-img cursor-pointer hover:opacity-80 transition-opacity shadow-sm" onclick="window.openImageViewer(${inlineString(fullUrl || displayUrl)})">`;
+                    reelHTML += `<img src="${escapeHtml(displayUrl)}" loading="lazy" decoding="async" fetchpriority="low" width="36" height="48" class="reel-img cursor-pointer hover:opacity-80 transition-opacity shadow-sm" onclick="window.openProductionPieces(${inlineString(item.id)})">`;
                 });
                 if(renderedImages === 0) reelHTML += `<div class="w-8 h-10 bg-stone-100 flex items-center justify-center text-[10px] text-stone-300 rounded border">No Img</div>`;
                 reelHTML += `</div>`;
@@ -1285,7 +1362,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                 if(item.status === 'Making') statusColor = 'bg-amber-100 text-amber-700';
                 if(item.status === 'QC') statusColor = 'bg-purple-100 text-purple-700';
                 if(item.status === 'Ready') statusColor = 'bg-emerald-100 text-emerald-700';
-                tr.innerHTML = `<td class="px-6 py-4 font-mono text-xs text-stone-500">${escapeHtml(item.month)}</td><td class="px-6 py-4">${reelHTML}</td><td class="px-6 py-4"><div class="font-medium text-stone-800">${escapeHtml(item.itemName)}</div><div class="font-mono text-[10px] text-stone-500">${escapeHtml(item.styleSku || '尚未編號')}</div><div class="text-xs text-stone-400">${escapeHtml(item.color||'-')} ${escapeHtml(item.size||'-')}</div></td><td class="px-6 py-4">${escapeHtml(item.quantity)}</td><td class="px-6 py-4 text-xs">${escapeHtml(item.maker)}</td><td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-xs font-bold ${statusColor}">${escapeHtml(item.status)}</span></td><td class="px-6 py-4 text-xs text-stone-600 font-bold">${item.price ? 'RM'+escapeHtml(item.price) : '-'}</td><td class="px-6 py-4"><button type="button" aria-label="編輯 ${escapeHtml(item.itemName || item.styleSku || '商品')} 工單" onclick="window.openEditModal(${inlineString(item.id)})" class="text-stone-400 hover:text-stone-800 border p-1 rounded shadow-sm">編輯工單</button></td>`;
+                tr.innerHTML = `<td class="px-6 py-4 font-mono text-xs text-stone-500">${escapeHtml(item.month)}</td><td class="px-6 py-4">${reelHTML}</td><td class="px-6 py-4"><div class="font-medium text-stone-800">${escapeHtml(item.itemName)}</div><div class="font-mono text-[10px] text-stone-500"><button type="button" class="production-sku-link" onclick="window.openProductionPieces(${inlineString(item.id)})">${escapeHtml(item.styleSku || '尚未編號')} · 查看位置</button></div><div class="text-xs text-stone-400">${escapeHtml(item.color||'-')} ${escapeHtml(item.size||'-')}</div><p class="production-order-attribution">${escapeHtml(workOrderAttributionText(item))}</p></td><td class="px-6 py-4">${escapeHtml(item.quantity)}</td><td class="px-6 py-4 text-xs">${escapeHtml(item.maker)}</td><td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-xs font-bold ${statusColor}">${escapeHtml(item.status)}</span></td><td class="px-6 py-4 text-xs text-stone-600 font-bold">${item.price ? 'RM'+escapeHtml(item.price) : '-'}</td><td class="px-6 py-4"><button type="button" ${isEmployee() && !item.employeeEditable ? 'disabled title="此工單需由管理員修改"' : ''} aria-label="編輯 ${escapeHtml(item.itemName || item.styleSku || '商品')} 工單" onclick="window.openEditModal(${inlineString(item.id)})" class="text-stone-400 hover:text-stone-800 border p-1 rounded shadow-sm">編輯工單</button></td>`;
                 fragment.appendChild(tr);
             });
             tbody.replaceChildren(fragment);
@@ -1769,6 +1846,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         };
 
         window.openDetailModal = function(id, idx) {
+            if (isEmployee()) { window.openProductionPieces(id); return; }
             currentDetailItem = db.find(i => i.id === id); currentDetailPhotoIdx = idx;
             detailBaseVersion = getVersion(currentDetailItem);
             const p = normalizePhotos(currentDetailItem)[idx];
@@ -2114,6 +2192,44 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         };
         window.closeDetailModal = (saved = false) => { if (saved || window.confirmWorkspaceClose('detail-modal')) document.getElementById('detail-modal').classList.add('hidden'); };
 
+        function workOrderAttributionText(item) {
+            const time = value => value ? new Date(value.seconds !== undefined ? value.seconds * 1000 : value).toLocaleString('zh-TW', { timeZone: 'Asia/Kuala_Lumpur' }) : '時間未記錄';
+            return `建立：${item.createdBy?.name || '舊資料未記錄'} · ${time(item.createdAt)}；最後修改：${item.updatedBy?.name || '舊資料未記錄'} · ${time(item.workOrderUpdatedAt || item.updatedAt)}`;
+        }
+        window.workOrderAttributionText = workOrderAttributionText;
+        async function saveEmployeeForm(editing, form = null) {
+            const button = document.getElementById(editing ? 'btn-edit-save' : 'btn-submit');
+            if (button.disabled) return;
+            button.disabled = true;
+            const generation = authGeneration;
+            const previousText = button.textContent;
+            button.textContent = '儲存中…';
+            try {
+                const value = id => document.getElementById(id).value;
+                const item = editing ? db.find(item => item.id === value('edit-id')) : null;
+                const data = editing ? {
+                    id: item.id, expectedVersion: editBaseVersion, styleSku: item.styleSku, month: value('edit-month'), maker: value('edit-maker'), color: item.color || '', size: item.size || 'F', quantity: Number(value('edit-quantity')), originStudio: value('edit-originStudio'), status: value('edit-status'), makingDate: value('edit-startDate'), completedDate: value('edit-completedDate'),
+                    photos: window.tempEditPhotos.map(photo => ({ url: photo.url || '', thumbnailUrl: photo.thumbnailUrl || '' }))
+                } : {
+                    requestId: form.dataset.requestId ||= crypto.randomUUID(), styleSku: value('new-item-styleSku'), month: value('form-month-input'), maker: value('new-item-maker'), color: value('new-item-color'), size: value('new-item-size'), quantity: Number(value('new-item-quantity')), originStudio: value('new-item-studio'), status: value('new-item-status'), makingDate: value('new-item-making-date'), completedDate: '', photos: []
+                };
+                const uploads = document.getElementById(editing ? 'edit-addPhotos' : 'new-item-photos').files;
+                for (const file of uploads) {
+                    const uploaded = await uploadOptimizedPhoto(file, 'work-order');
+                    const blank = editing ? data.photos.find(photo => !photo.url) : null;
+                    if (blank) Object.assign(blank, uploaded); else data.photos.push(uploaded);
+                }
+                const response = (await (await employeeApi()).save(data)).data;
+                if (generation !== authGeneration) return;
+                if (editing) window.closeEditModal(true);
+                else { window.closeModal(true); form.reset(); delete form.dataset.requestId; window.syncNewProductionFields(); }
+                await refreshEmployeeWorkspace();
+                showOperationToast(response.replayed ? '此工單先前已成功建立，已重新載入，請確認內容。' : '工單已儲存，操作人已記錄。');
+            } catch (error) {
+                showOperationToast(error.message || '儲存失敗，請稍後再試。', true);
+            } finally { button.disabled = false; button.textContent = previousText; }
+        }
+
         function allocateGarmentIdsFromCounter(counterData, photos, styleSku) {
             const sku = normalizeStyleSku(styleSku);
             const counters = { ...(counterData?.counters || {}) };
@@ -2130,8 +2246,9 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             if (isMaking && !date.value) date.value = malaysiaDate();
         };
 
-        window.handleAddItem = async function(e) { 
-            e.preventDefault(); 
+        window.handleAddItem = async function(e) {
+            e.preventDefault();
+            if (isEmployee()) return saveEmployeeForm(false, e.target); 
             const btn = document.getElementById('btn-submit'); 
             btn.innerText = '處理中...'; 
             btn.disabled = true; 
@@ -2178,8 +2295,12 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                         photos: allocation.photos,
                         _version: 1,
                         updatedAt: serverTimestamp(),
-                        createdAt: serverTimestamp()
+                        createdAt: serverTimestamp(),
+                        workOrderUpdatedAt: serverTimestamp(),
+                        createdBy: workOrderActor(),
+                        updatedBy: workOrderActor()
                     });
+                    recordWorkOrderRevision(transaction, itemRef, 1, 'created', { styleSku, maker: form.get('maker'), status: production.status });
                 });
                 window.closeModal(true); 
                 e.target.reset();
@@ -2187,15 +2308,17 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             } catch (error) { console.error(error); alert("Error: " + error.message); } finally { btn.innerText = '確認新增'; btn.disabled = false; } 
         };
         
-        window.openEditModal = (id) => { 
-            const item = db.find(i=>i.id===id); 
+        window.openEditModal = (id) => {
+            const item = db.find(i=>i.id===id);
             if (!item) return;
+            if (isEmployee() && !item.employeeEditable) { showOperationToast('此工單已售出／調貨／上架，或需整理舊資料，請管理員協助修改。', true); return; }
+            document.getElementById('edit-order-attribution').textContent = workOrderAttributionText(item);
             editBaseVersion = getVersion(item);
             document.getElementById('edit-id').value = id; 
             document.getElementById('edit-itemName').value = item.itemName; 
             const editStyleSku = document.getElementById('edit-styleSku');
             editStyleSku.value = normalizeStyleSku(item.styleSku);
-            editStyleSku.disabled = hasGarmentIds(normalizePhotos(item));
+            editStyleSku.disabled = isEmployee() || hasGarmentIds(normalizePhotos(item));
             document.getElementById('edit-styleSku-help').innerText = editStyleSku.disabled
                 ? '已建立 Garment ID，Style SKU 已鎖定。'
                 : '舊工單可先留空；選定後會為每件（包括 Sold）建立永久 ID。';
@@ -2252,7 +2375,8 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         
         window.closeEditModal = (saved = false) => { if (saved || window.confirmWorkspaceClose('edit-modal')) document.getElementById('edit-modal').classList.add('hidden'); };
         
-        window.handleEditSubmit = async () => { 
+        window.handleEditSubmit = async () => {
+            if (isEmployee()) return saveEmployeeForm(true); 
             const id = document.getElementById('edit-id').value; 
             const btn = document.getElementById('btn-edit-save'); 
             btn.innerText = 'Saving...'; btn.disabled = true; 
@@ -2359,8 +2483,11 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                     transaction.update(itemRef, {
                         ...data,
                         _version: nextVersion(latestItem),
-                        updatedAt: serverTimestamp()
+                        updatedAt: serverTimestamp(),
+                        workOrderUpdatedAt: serverTimestamp(),
+                        updatedBy: workOrderActor()
                     });
+                    recordWorkOrderRevision(transaction, itemRef, nextVersion(latestItem), 'updated', { maker: data.maker, status: data.status, month: data.month });
                 });
                 window.closeEditModal(true); 
             } catch(error) { 
@@ -3286,6 +3413,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         };
         
         window.switchView = (v) => {
+            if (isEmployee() && !['production','allocation'].includes(v)) return;
             activeView = v;
             document.querySelectorAll('section[id^="view-"]').forEach(el => el.classList.add('hidden'));
             document.getElementById(`view-${v}`).classList.remove('hidden');
@@ -3301,6 +3429,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         window.openModal = () => {
             window.syncNewProductionFields();
             window.updateNewItemSkuOptions();
+            if (isEmployee() && document.getElementById('add-modal').dataset.dirty !== 'true') document.getElementById('new-item-maker').value = staffProfile.name;
             document.getElementById('add-modal').classList.remove('hidden');
             document.getElementById('add-modal').dataset.dirty = '';
         };
@@ -3561,4 +3690,4 @@ window.closeImageViewer = function() {
 
         installWorkspaceUI({ getItems: () => db, getSettings: () => appSettings, normalizePhotos, getCatalogContext, categoryLabel, getPage: () => allocationPage, setPage: value => { allocationPage = value; }, updatePaginationControls, escapeHtml, inlineString, safeImageUrl, formatSoldMoney });
 
-installProductionUI({ escapeHtml, inlineString, safeImageUrl, normalizePhotos, malaysiaDate });
+installProductionUI({ escapeHtml, inlineString, safeImageUrl, normalizePhotos, malaysiaDate, getItems: () => db });

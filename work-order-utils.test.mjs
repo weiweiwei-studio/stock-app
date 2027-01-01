@@ -27,12 +27,12 @@ test('new work orders atomically save production fields and reset the next form'
         ['new-item-making-date', { value: '2026-11-01' }],
         ['btn-submit', { disabled: false }]
     ]);
-    const writes = [], errors = [];
+    const writes = [], errors = [], revisions = [];
     const values = new Map(Object.entries({ initialStatus: 'Making', makingDate: '2026-11-01', originStudio: 'JB Studio', styleSku: '2BTM005', category: 'BOTTOM', quantity: '1' }));
     const context = {
         window: {}, document: { getElementById: id => nodes.get(id), querySelector: () => ({ files: [] }) },
         FormData: class { get(key) { return values.get(key) ?? ''; } },
-        initialProductionFields, malaysiaDate,
+        initialProductionFields, malaysiaDate, isEmployee: () => false, workOrderActor: () => ({uid:'admin',name:'管理員'}), recordWorkOrderRevision: (...args) => revisions.push(args),
         reconcileNewItemPhotos: () => [{ status: 'Available' }],
         normalizeStyleSku: value => value, normalizeStyleSkuCatalog: value => value,
         appSettings: { styleSkus: [{ sku: '2BTM005', category: 'BOTTOM' }] },
@@ -51,6 +51,10 @@ test('new work orders atomically save production fields and reset the next form'
     await context.window.handleAddItem(event);
     assert.equal(errors.length, 0);
     assert.equal(writes.length, 2);
+    assert.equal(writes[1].createdBy.uid, 'admin');
+    assert.equal(writes[1].updatedBy.name, '管理員');
+    assert.equal(revisions.length, 1);
+    assert.equal(revisions[0][3], 'created');
     assert.equal(writes[1].status, 'Making');
     assert.equal(malaysiaDate(writes[1].makingAt), '2026-11-01');
     assert.equal(writes[1]._version, 1);

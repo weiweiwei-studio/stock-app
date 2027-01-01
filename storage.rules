@@ -7,6 +7,18 @@ service firebase.storage {
         && request.auth.token.email == 'heyweiweiweimy@gmail.com';
     }
 
+    function isEnabledEmployee() {
+      return request.auth != null
+        && firestore.get(/databases/(default)/documents/staff_accounts/$(request.auth.uid)).data.enabled == true;
+    }
+    match /photos/staff/{uid}/{allPaths=**} {
+      allow read: if isEnabledEmployee() && request.auth.uid == uid;
+      allow create: if isEnabledEmployee() && request.auth.uid == uid
+        && resource == null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType == 'image/webp'
+        && request.resource.name.matches('.*[.]webp');
+    }
     match /{allPaths=**} {
       allow read, write: if isAdmin();
     }

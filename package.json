@@ -5,12 +5,24 @@
   "scripts": {
     "build:css": "tailwindcss -i ./tailwind-input.css -o ./styles.css --minify",
     "check:css": "npm run build:css && git diff --exit-code -- styles.css",
-    "test": "node --test production-view-utils.test.mjs workspace-utils.test.mjs work-order-utils.test.mjs view-utils.test.mjs auth-utils.test.mjs archive-utils.test.mjs sales-utils.test.mjs popup-report-utils.test.mjs garment-history-utils.test.mjs dashboard-utils.test.mjs backup-utils.test.mjs data-integrity.test.mjs security-utils.test.mjs image-utils.test.mjs image-migration-utils.test.mjs inventory-utils.test.mjs sku-utils.test.mjs sku-migration-utils.test.mjs garment-id-migration-utils.test.mjs pdf-export-utils.test.mjs app-shell.test.mjs",
+    "test": "node --test employee-work-order-service.test.mjs production-view-utils.test.mjs workspace-utils.test.mjs work-order-utils.test.mjs view-utils.test.mjs auth-utils.test.mjs archive-utils.test.mjs sales-utils.test.mjs popup-report-utils.test.mjs garment-history-utils.test.mjs dashboard-utils.test.mjs backup-utils.test.mjs data-integrity.test.mjs security-utils.test.mjs image-utils.test.mjs image-migration-utils.test.mjs inventory-utils.test.mjs sku-utils.test.mjs sku-migration-utils.test.mjs garment-id-migration-utils.test.mjs pdf-export-utils.test.mjs app-shell.test.mjs",
     "test:mobile": "playwright test",
-    "check": "npm test && npm run check:css && npm run test:mobile"
+    "check": "npm test && npm run check:css && npm run test:mobile",
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-stock-access \"node --test tests-rules/access.test.mjs\""
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
-    "tailwindcss": "3.4.17"
+    "tailwindcss": "3.4.17",
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.5.1",
+    "firebase-tools": "15.0.0"
+  },
+  "main": "functions/index.mjs",
+  "engines": {
+    "node": "22"
+  },
+  "dependencies": {
+    "firebase-admin": "14.7.0",
+    "firebase-functions": "7.4.1"
   }
 }

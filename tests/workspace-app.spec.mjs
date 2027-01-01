@@ -1,15 +1,16 @@
 import { expect, test } from '@playwright/test';
 
-async function boot(page) {
+async function boot(page, employeeName = null) {
     const modules = {
         'firebase-app.js': 'export const initializeApp=()=>({});',
-        'firebase-auth.js': `export const getAuth=()=>({}); export const signOut=async()=>{}; export const signInWithEmailAndPassword=async()=>{}; export const onAuthStateChanged=(_,callback)=>queueMicrotask(()=>callback({email:'heyweiweiweimy@gmail.com'}));`,
+        'firebase-auth.js': `export const getAuth=()=>({}); export const signOut=async()=>{}; export const signInWithEmailAndPassword=async()=>{}; export const onAuthStateChanged=(_,callback)=>queueMicrotask(()=>callback({email:${JSON.stringify(employeeName ? 'staff@example.test' : 'heyweiweiweimy@gmail.com')},uid:'test-user'}));`,
+        'firebase-functions.js': `export const getFunctions=()=>({});export const httpsCallable=(_,name)=>async data=>{if(name==='employeeWorkspace')return {data:${JSON.stringify({settings:{makers:['Eunice','Lijin','Kim'],locations:['JB Studio','PNG Studio','Online'],skuPrices:{'2ACC013':239},styleSkus:[{sku:'2ACC013',name:'Demon Bonnet',category:'ACCESSORY'}]},items:[{id:'employee-order',itemName:'Demon Bonnet',styleSku:'2ACC013',category:'ACCESSORY',status:'Ready',maker:'Lijin',month:'Jan 2027',quantity:1,price:'239',_version:1,employeeEditable:true,createdBy:{uid:'other',name:'Lijin'},updatedBy:{uid:'other',name:'Lijin'},photos:[{garmentId:'2ACC013-004',url:'',thumbnailUrl:'',status:'Available',locations:['PNG Studio']}]}],cursor:null})}};window.employeeSaves||=[];window.employeeSaves.push(data);return {data:{id:'employee-order'}};};`,
         'firebase-storage.js': 'export const getStorage=()=>({}); export const ref=()=>({}); export const uploadBytes=async()=>{throw Error("Test must not upload")}; export const getDownloadURL=async()=>"";',
         'firebase-firestore.js': `
             export const getFirestore=()=>({}); export const collection=(_, ...path)=>({path:path.join('/')}); export const doc=(_, ...path)=>({path:path.join('/')});
             export const updateDoc=async()=>{throw Error('Test must not write')}; export const runTransaction=async()=>{throw Error('Test must not write')}; export const serverTimestamp=()=>({}); export const arrayUnion=(...values)=>values;
             const settings={locations:['JB Studio','PNG Studio','Online'],makers:['Kim'],skuPrices:{'2ACC013':239},styleSkus:[]};
-            export const getDoc=async()=>({exists:()=>true,data:()=>settings});
+            export const getDoc=async target=>({exists:()=>true,data:()=>target.path?.startsWith('staff_accounts/')?${JSON.stringify({name:employeeName,enabled:true})}:settings});
             export const onSnapshot=(target,callback)=>{queueMicrotask(()=>{
                 if(target.path==='settings/config') callback({exists:()=>true,data:()=>settings});
                 else callback({docChanges:()=>[{type:'added',doc:{id:'batch-a',data:()=>({status:'Partial Sold',itemName:'Demon Bonnet',styleSku:'2ACC013',category:'ACCESSORY',month:'Jan',maker:'Kim',price:239,quantity:3,_version:1,photos:[
@@ -31,11 +32,13 @@ async function boot(page) {
     });
     await page.goto('/index.html');
     await expect(page.locator('#auth-screen')).toBeHidden();
-    await expect(page.locator('#kpi-available')).toHaveText('2');
+    if (employeeName) await expect(page.locator('#production-result-count')).toContainText('共 1 張工單');
+    else await expect(page.locator('#kpi-available')).toHaveText('2');
 }
 
 for (const width of [390, 1280]) {
     test(`full application boots and PDF agrees with inventory at ${width}px`, async ({ page }) => {
+        test.setTimeout(60000);
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.setViewportSize({width,height:900});
@@ -82,6 +85,13 @@ for (const width of [390, 1280]) {
         await expect(page.locator('#production-result-count')).toContainText('共 0 張工單');
         await page.getByRole('button', { name: '清除篩選', exact: true }).click();
         await expect(page.locator(width === 390 ? '#production-mobile-list' : '.production-desktop-table')).toBeVisible();
+        await page.locator(width === 390 ? '.production-work-info .production-sku-link' : '#production-table-body .production-sku-link').click();
+        await expect(page.locator('#production-pieces-list article')).toHaveCount(3);
+        await expect(page.locator('#production-pieces-list')).toContainText('2ACC013-002');
+        await expect(page.locator('#production-pieces-list')).toContainText('PNG Studio');
+        await expect(page.locator('#production-pieces-list')).toContainText('RM 239.00');
+        await page.getByRole('button', {name:'關閉單件與位置',exact:true}).click();
+
         await page.getByRole('button', { name: '編輯 Demon Bonnet 工單', exact: true }).click();
         await expect(page.locator('#edit-itemName')).toHaveValue('Demon Bonnet');
         await expect(page.locator('#edit-styleSku')).toBeDisabled();
@@ -101,3 +111,45 @@ for (const width of [390, 1280]) {
     });
 }
 
+
+for (const [name, width] of [['Eunice',390],['Lijin',1280]]) {
+    test(`employee ${name} can manage another maker order and view read-only inventory at ${width}px`, async ({page}) => {
+        test.setTimeout(60000);
+        const errors=[]; page.on('pageerror',error=>errors.push(error.message));
+        await page.setViewportSize({width,height:900});
+        await boot(page,name);
+        await expect(page.locator('#nav-settings')).toBeHidden();
+        await expect(page.locator('#nav-dashboard')).toBeHidden();
+        await page.evaluate(()=>window.switchView('settings'));
+        await expect(page.locator('#view-settings')).toBeHidden();
+        await page.getByRole('button',{name:'編輯 Demon Bonnet 工單',exact:true}).click();
+        await expect(page.locator('#edit-order-attribution')).toContainText('Lijin');
+        await expect(page.locator('#edit-price')).toBeDisabled();
+        await expect(page.locator('#edit-itemName')).toBeDisabled();
+        await expect(page.getByRole('button',{name:'封存工單',exact:false})).toBeHidden();
+        await page.locator('#edit-maker').selectOption(name==='Eunice'?'Lijin':'Eunice');
+        await page.locator('#edit-status').selectOption('Ready');
+        await page.locator('#edit-completedDate').fill('2027-01-01');
+        await page.locator('#btn-edit-save').click();
+        await expect(page.locator('#edit-modal')).toBeHidden();
+        const saved=await page.evaluate(()=>window.employeeSaves[0]);
+        expect(saved.status).toBe('Ready');expect(saved.expectedVersion).toBe(1);expect(saved.price).toBeUndefined();expect(saved.createdBy).toBeUndefined();
+        await page.getByRole('button',{name:'新增工單',exact:false}).click();
+        await page.locator('#new-item-category').selectOption('ACCESSORY');
+        await page.locator('#new-item-styleSku').selectOption('2ACC013');
+        await expect(page.locator('#new-item-price')).toBeDisabled();
+        await page.locator('#new-item-maker').selectOption(name==='Eunice'?'Lijin':'Eunice');
+        await page.locator('#btn-submit').click();
+        await expect(page.locator('#add-modal')).toBeHidden();
+        expect(await page.evaluate(()=>window.employeeSaves.length)).toBe(2);
+        await page.evaluate(()=>window.switchView('allocation'));
+        await expect(page.locator('.workspace-piece')).toHaveCount(1);
+        await expect(page.locator('.workspace-piece select')).toHaveCount(0);
+        await expect(page.locator('.workspace-sale-button')).toHaveCount(0);
+        await page.getByRole('button',{name:'查看商品與位置',exact:true}).click();
+        await expect(page.locator('#production-pieces-list')).toContainText('2ACC013-004');
+        await expect(page.locator('#production-pieces-list')).toContainText('PNG Studio');
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth)).toBe(false);
+        expect(errors).toEqual([]);
+    });
+}
