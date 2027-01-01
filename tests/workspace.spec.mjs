@@ -42,6 +42,12 @@ for (const width of [390, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await fixture(page);
         await expect(page.locator('.workspace-piece')).toHaveCount(2);
+        if (width === 390) {
+            await expect(page.locator('#inventory-advanced-filters')).not.toHaveAttribute('open');
+            await page.locator('#inventory-advanced-filters > summary').click();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+            await page.locator('#inventory-advanced-filters > summary').click();
+        }
         await page.getByRole('button', { name: '未上架 Online', exact: true }).click();
         await expect(page.locator('.workspace-piece')).toHaveCount(1);
         await expect(page.locator('.workspace-piece-id').first()).toHaveText('2ACC013-003');

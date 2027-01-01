@@ -11,6 +11,9 @@ button:disabled { cursor: wait; opacity: .55; }
 .workspace-eyebrow { color: #a14a70; font-size: 10px; font-weight: 700; letter-spacing: .17em; margin-bottom: 5px; }
 .workspace-taskbar, .workspace-shortcuts, .workspace-toolbar, .workspace-view-toggle, .workspace-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .workspace-toolbar { justify-content: space-between; }
+.workspace-filter-details { width: 100%; }
+.workspace-filter-details > summary { min-height: 44px; padding: 10px 0; font-size: 13px; font-weight: 650; cursor: pointer; color: #57534e; }
+.workspace-filter-details > div { margin-top: 8px; }
 .workspace-shortcuts button, .workspace-view-toggle button, .workspace-taskbar button, .workspace-chips button, .workspace-empty button { min-height: 44px; padding: 10px 14px; border: 1px solid var(--workspace-border); border-radius: 9px; background: #fff; font-size: 13px; font-weight: 650; }
 .workspace-taskbar { padding: 14px; border: 1px solid #eedce5; background: #fcf5f8; border-radius: 12px; }
 .workspace-taskbar button { flex: 1 1 180px; text-align: left; background: #fff; color: #8a3158; }

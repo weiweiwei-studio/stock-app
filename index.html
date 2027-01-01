@@ -395,6 +395,8 @@
                     </div>
                     <p id="allocation-search-status" class="mt-1 min-h-[16px] text-[10px] font-medium text-blue-700" aria-live="polite"></p>
                 </div>
+                <details id="inventory-advanced-filters" class="workspace-filter-details" open>
+                    <summary>地點、上架與商品篩選</summary>
                 <div class="flex flex-wrap items-center gap-4">
                     <div class="flex items-center gap-2">
                         <span class="text-sm font-medium text-stone-600 flex-shrink-0">實體地點：</span>
@@ -418,6 +420,7 @@
                     </div>
                 </div>
                 
+                </details>
                 <div id="allocation-actions" class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
                     <button id="btn-export-pdf" onclick="window.exportLocationPDF()" class="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-bold text-red-600 shadow-sm transition-colors hover:bg-red-100 sm:w-auto">
                         <i data-lucide="file-output" class="w-4 h-4"></i> 匯出目前篩選結果 PDF

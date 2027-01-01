@@ -5,6 +5,7 @@ export function installWorkspaceUI(context) {
     const byId = id => document.getElementById(id);
     const value = id => byId(id).value;
     let mode = 'pieces';
+    byId('inventory-advanced-filters').open = window.matchMedia('(min-width: 701px)').matches;
     const controls = ['alloc-filter-location', 'alloc-filter-online', 'alloc-filter-category', 'alloc-filter-style-sku'];
 
     window.setInventoryView = next => {
