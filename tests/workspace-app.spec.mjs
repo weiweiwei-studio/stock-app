@@ -13,8 +13,8 @@ async function boot(page, employeeName = null) {
             export const getDoc=async target=>({exists:()=>true,data:()=>target.path?.startsWith('staff_accounts/')?${JSON.stringify({name:employeeName,enabled:true})}:settings});
             export const onSnapshot=(target,callback)=>{queueMicrotask(()=>{
                 if(target.path==='settings/config') callback({exists:()=>true,data:()=>settings});
-                else callback({docChanges:()=>[{type:'added',doc:{id:'batch-a',data:()=>({status:'Partial Sold',itemName:'Demon Bonnet',styleSku:'2ACC013',category:'ACCESSORY',month:'Jan',maker:'Kim',price:239,quantity:3,_version:1,photos:[
-                    {status:'Sold',garmentId:'2ACC013-001',locations:['JB Studio'],soldPrice:139},
+                else callback({docChanges:()=>[{type:'added',doc:{id:'batch-a',data:()=>({status:'Partial Sold',itemName:'Demon Bonnet',styleSku:'2ACC013',category:'ACCESSORY',month:'Jan',maker:'Kim',price:239,quantity:3,_version:1,createdAt:'2026-12-31T16:05:00Z',completedAt:'2027-01-03T16:00:00Z',photos:[
+                    {status:'Sold',garmentId:'2ACC013-001',locations:['JB Studio'],soldPrice:139,soldAt:'2027-01-02T04:00:00Z'},
                     {status:'Available',garmentId:'2ACC013-002',locations:['PNG Studio','Online']},
                     {status:'Available',garmentId:'2ACC013-003',locations:['JB Studio']}
                 ]})}}]});
@@ -155,5 +155,37 @@ for (const [name, width] of [['Eunice',390],['Lijin',1280]]) {
         await expect(page.locator('#production-pieces-list')).toContainText('PNG Studio');
         expect(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth)).toBe(false);
         expect(errors).toEqual([]);
+    });
+}
+
+for (const width of [390,1280]) {
+    test(`home summary and ordered task links agree with their detail views at ${width}px`,async({page})=>{
+        await page.clock.setFixedTime(new Date('2027-01-15T12:00:00+08:00'));
+        await page.setViewportSize({width,height:900});
+        await boot(page);
+        await expect(page.locator('#home-summary-month')).toHaveText('2027 年 01 月 · 本月摘要');
+        await expect(page.locator('#home-monthly-new-orders')).toHaveText('1');
+        await expect(page.locator('#home-monthly-completed')).toHaveText('3');
+        await expect(page.locator('#home-monthly-sold')).toHaveText('1');
+        await expect(page.locator('#home-monthly-revenue')).toHaveText('RM 139.00');
+        await expect(page.locator('#home-todo-not-online')).toHaveText('1 件');
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth)).toBe(false);
+        await page.locator('#home-monthly-sales-button').click();
+        await expect(page.locator('#popup-report-start-date')).toHaveValue('2027-01-01');
+        await expect(page.locator('#popup-report-end-date')).toHaveValue('2027-01-31');
+        await expect(page.locator('#popup-report-count')).toHaveText('1');
+        await expect(page.locator('#popup-report-total')).toHaveText('RM 139.00');
+        await page.evaluate(()=>window.closePopupSalesReport());
+        await page.getByRole('button',{name:'待上架商品 →',exact:true}).click();
+        await expect(page.locator('.workspace-piece')).toHaveCount(1);
+        await expect(page.locator('.workspace-piece')).toContainText('2ACC013-003');
+        await page.clock.setFixedTime(new Date('2027-02-01T00:01:00+08:00'));
+        await page.evaluate(()=>window.switchView('dashboard'));
+        await expect(page.locator('#home-summary-month')).toHaveText('2027 年 02 月 · 本月摘要');
+        await expect(page.locator('#home-monthly-sold')).toHaveText('0');
+        await page.locator('#home-monthly-sales-button').click();
+        await expect(page.locator('#popup-report-start-date')).toHaveValue('2027-02-01');
+        await expect(page.locator('#popup-report-end-date')).toHaveValue('2027-02-28');
+        await expect(page.locator('#popup-report-count')).toHaveText('0');
     });
 }

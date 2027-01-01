@@ -1,4 +1,5 @@
 import { matchesProductionSearch } from './production-view-utils.js';
+import { computeHomeSummary } from './home-summary-utils.js';
 import { installProductionUI } from './production-ui.js';
 import { installWorkspaceUI } from './workspace-ui.js';
 import { parseWorkspaceSearch, itemMatchesWorkspaceSearch, prepareWorkspacePage } from './workspace-utils.js';
@@ -99,6 +100,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         let calendarMode = 'production'; 
         let currentCalDate = new Date(); 
         let activeView = 'dashboard';
+        let homeSummaryMonth = '';
         let renderFrame = null;
         let unsubscribeSettings = null;
         let unsubscribeStock = null;
@@ -446,6 +448,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         }
 
         function renderActiveView() {
+            if (activeView === 'dashboard' && homeSummaryMonth !== malaysiaDate().slice(0, 7)) dirtyViews.add('dashboard');
             if (!dirtyViews.has(activeView)) return;
             if (activeView === 'dashboard') updateDashboard();
             else if (activeView === 'production') window.renderProductionList();
@@ -639,6 +642,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         }
 
         function updateDashboard() {
+            renderHomeSummary();
             const stats = computeDashboardStats(db, normalizePhotos, getCleanCategory, appSettings.locations);
             document.getElementById('kpi-available').textContent = stats.available;
             document.getElementById('kpi-total-context').textContent = `系统共 ${stats.total} 件（含生产中与已售）`;
@@ -659,6 +663,28 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             window.updateCatLocDistribution();
             window.updateBusinessAnalytics();
         }
+
+        function renderHomeSummary() {
+            const summary = computeHomeSummary([...db, ...archivedItems], normalizePhotos);
+            homeSummaryMonth = summary.month;
+            document.getElementById('home-summary-month').textContent = `${summary.month.replace('-', ' 年 ')} 月 · 本月摘要`;
+            document.getElementById('home-monthly-new-orders').textContent = summary.newOrders;
+            document.getElementById('home-monthly-completed').textContent = summary.completedPieces;
+            document.getElementById('home-monthly-sold').textContent = summary.sales.count;
+            document.getElementById('home-monthly-revenue').textContent = formatSalesSummary(summary.sales, 'total') === '—' ? 'RM 0.00' : formatSalesSummary(summary.sales, 'total');
+            document.getElementById('home-todo-qc').textContent = `${summary.todos.qc} 張工單`;
+            document.getElementById('home-todo-unallocated').textContent = `${summary.todos.unallocated} 件`;
+            document.getElementById('home-todo-not-online').textContent = `${summary.todos.notOnline} 件`;
+        }
+        window.openCurrentMonthSales = () => {
+            if (!window.canManageInventory()) return;
+            renderHomeSummary();
+            const summary = computeHomeSummary([...db, ...archivedItems], normalizePhotos);
+            window.openPopupSalesReport();
+            document.getElementById('popup-report-start-date').value = summary.startDate;
+            document.getElementById('popup-report-end-date').value = summary.endDate;
+            window.renderPopupSalesReport();
+        };
 
         function getPopupSalesRecords(eventName = appSettings.popupEvent.name) {
             return collectPopupSales([...db, ...archivedItems], normalizePhotos, eventName).map(record => ({

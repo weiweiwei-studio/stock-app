@@ -134,7 +134,24 @@
 
         <section id="view-dashboard" class="space-y-6 animate-fade-in pb-10">
             <div class="workspace-heading"><div><p class="workspace-eyebrow">WEIWEIWEI / STUDIO WORKSPACE</p><h1>工作室總覽</h1><p>從今天要處理的商品開始。</p></div><div class="workspace-shortcuts"><button type="button" class="workspace-primary" onclick="window.openModal()">＋ 新增工單</button><button type="button" onclick="window.switchView('allocation')">找商品</button><button type="button" onclick="window.openPopupSalesReport()">銷售報表</button></div></div>
-            <div class="workspace-taskbar"><button type="button" onclick="window.applyInventoryPreset('not-online'); window.switchView('allocation')">待上架商品 →</button><button type="button" onclick="window.applyInventoryPreset('Unallocated'); window.switchView('allocation')">檢查無地點商品 →</button><button type="button" onclick="window.openQcWorkspace()">待品檢工單 →</button></div>
+            <div class="home-summary" aria-labelledby="home-summary-month">
+                <div class="home-section-heading"><div><p class="workspace-eyebrow">THIS MONTH</p><h2 id="home-summary-month">本月摘要</h2></div><span>依馬來西亞時間</span></div>
+                <div class="home-summary-grid">
+                    <div class="home-summary-card"><span>本月新工單</span><strong id="home-monthly-new-orders">0</strong><small>張工單</small></div>
+                    <div class="home-summary-card"><span>本月完工</span><strong id="home-monthly-completed">0</strong><small>件商品</small></div>
+                    <div class="home-summary-card"><span>本月售出</span><strong id="home-monthly-sold">0</strong><small>件商品</small></div>
+                    <button type="button" id="home-monthly-sales-button" class="home-summary-card home-summary-sales" onclick="window.openCurrentMonthSales()"><span>本月銷售額</span><strong id="home-monthly-revenue">RM 0.00</strong><small>查看本月銷售明細 →</small></button>
+                </div>
+                <p class="home-summary-note">依工單建立日、完工日及售出日統計；缺少日期的舊紀錄不計入本月。不同幣別分開顯示。</p>
+            </div>
+            <div class="home-tasks" aria-labelledby="home-tasks-title">
+                <div class="home-section-heading"><div><p class="workspace-eyebrow">NEXT TO DO</p><h2 id="home-tasks-title">今天先處理</h2></div><span>按處理順序排列 · 全部期間</span></div>
+                <div class="home-tasks-grid">
+                    <button type="button" aria-label="待品檢工單 →" aria-describedby="home-todo-qc" onclick="window.openQcWorkspace()"><span class="home-task-number">01</span><span><b>待品檢工單</b><small>檢查製作品質，確認後完成入庫</small></span><strong id="home-todo-qc">0 張工單</strong><span>→</span></button>
+                    <button type="button" aria-label="檢查無地點商品 →" aria-describedby="home-todo-unallocated" onclick="window.applyInventoryPreset('Unallocated'); window.switchView('allocation')"><span class="home-task-number">02</span><span><b>檢查無地點商品</b><small>先確認每件商品的位置</small></span><strong id="home-todo-unallocated">0 件</strong><span>→</span></button>
+                    <button type="button" aria-label="待上架商品 →" aria-describedby="home-todo-not-online" onclick="window.applyInventoryPreset('not-online'); window.switchView('allocation')"><span class="home-task-number">03</span><span><b>待上架商品</b><small>查看未標記 Online 的未售商品</small></span><strong id="home-todo-not-online">0 件</strong><span>→</span></button>
+                </div>
+            </div>
             <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
                  <div onclick="window.openListModal('kpi', 'Available')" class="bg-white p-6 rounded-lg shadow-sm border-l-4 border-stone-800 cursor-pointer hover:-translate-y-1 hover:shadow-md transition-all">
                     <div class="text-stone-500 text-xs font-bold uppercase tracking-wider">目前可售庫存</div>
