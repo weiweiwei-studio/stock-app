@@ -316,6 +316,14 @@
                     <span>&#43;</span> 新增工單
                 </button>
             </div>
+            <div class="production-workspace-search"><label for="production-search">搜尋工單</label><div><input id="production-search" type="search" placeholder="商品名稱、SKU、製作人或 Garment ID" oninput="window.resetProductionPage()"><button type="button" onclick="window.clearProductionFilters()">清除篩選</button></div></div>
+            <div class="workspace-shortcuts production-status-shortcuts" aria-label="生產狀態快捷篩選">
+                <button type="button" data-production-status="all" onclick="window.setProductionStatusFilter('all')">全部工單</button>
+                <button type="button" data-production-status="To Make" onclick="window.setProductionStatusFilter('To Make')">待製作</button>
+                <button type="button" data-production-status="Making" onclick="window.setProductionStatusFilter('Making')">製作中</button>
+                <button type="button" data-production-status="QC" onclick="window.setProductionStatusFilter('QC')">待品檢</button>
+                <button type="button" data-production-status="Ready" onclick="window.setProductionStatusFilter('Ready')">已完工</button>
+            </div>
             <div id="production-filter-panel" class="grid grid-cols-1 gap-3 rounded-lg bg-white p-3 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
                 <label class="min-w-0 text-xs font-bold text-stone-600">製作人
                     <select id="prod-filter-maker" onchange="window.resetProductionPage()" class="dynamic-maker-select mt-1 min-h-[44px] w-full min-w-0 rounded-md border border-stone-200 bg-stone-50 p-2 text-sm font-normal"><option value="all">全部製作人</option></select>
@@ -338,18 +346,20 @@
                 </label>
             </div>
             <div class="bg-white rounded-lg shadow-sm overflow-hidden border border-stone-200">
-                <div class="overflow-x-auto custom-scrollbar">
+                <p id="production-result-count" class="production-result-count" aria-live="polite"></p>
+                <div id="production-mobile-list" class="production-mobile-list"></div>
+                <div class="overflow-x-auto custom-scrollbar production-desktop-table">
                     <table class="min-w-full text-left text-sm">
                         <thead class="bg-stone-100 text-stone-600 uppercase font-semibold">
                             <tr>
-                                <th class="px-6 py-3">Month</th>
-                                <th class="px-6 py-3">Photos</th>
-                                <th class="px-6 py-3">Item Info</th>
-                                <th class="px-6 py-3">Qty</th>
-                                <th class="px-6 py-3">Maker</th>
-                                <th class="px-6 py-3">Status</th>
-                                <th class="px-6 py-3">Price</th>
-                                <th class="px-6 py-3">Edit</th>
+                                <th class="px-6 py-3">月份</th>
+                                <th class="px-6 py-3">照片</th>
+                                <th class="px-6 py-3">商品資料</th>
+                                <th class="px-6 py-3">件數</th>
+                                <th class="px-6 py-3">製作人</th>
+                                <th class="px-6 py-3">進度</th>
+                                <th class="px-6 py-3">主定價</th>
+                                <th class="px-6 py-3">操作</th>
                             </tr>
                         </thead>
                         <tbody id="production-table-body" class="divide-y divide-stone-100"></tbody>
@@ -601,66 +611,24 @@
     <div id="add-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
             <h3 class="text-lg font-bold mb-4">新增工單</h3><p class="workspace-help">先選商品，再確認製作資訊與照片。</p>
-            <form id="add-item-form" onreset="window.resetNewPriceState()" onsubmit="window.handleAddItem(event)" class="space-y-4">
-                <div class="grid grid-cols-2 gap-4">
-                    <input type="text" name="month" id="form-month-input" class="col-span-2 border p-2 rounded text-sm" placeholder="月份 (例: Oct)">
-                </div>
-                <div class="grid grid-cols-2 gap-4">
-                    <select name="category" id="new-item-category" onchange="window.updateNewItemSkuOptions()" required class="border p-2 rounded text-sm bg-white"></select>
-                    <select name="maker" class="border p-2 rounded text-sm dynamic-maker-select"></select>
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-stone-500 mb-1">Style SKU</label>
-                    <select name="styleSku" id="new-item-styleSku" onchange="window.syncNewItemPrice()" required class="w-full border p-2 rounded text-sm bg-white font-mono"></select>
-                    <p class="mt-1 text-[9px] text-stone-400">每件會自動取得例如 2BTM005-001 的永久 Garment ID。</p>
-                </div>
-                 <div class="grid grid-cols-2 gap-4">
-                    <input type="text" name="color" class="border p-2 rounded text-sm" placeholder="顏色">
-                    <select name="size" class="border p-2 rounded text-sm bg-white"><option value="F">F</option><option value="S">S</option><option value="M">M</option><option value="L">L</option></select>
-                </div>
-                <div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-medium text-stone-500 mb-1">總數量</label>
-                        <input type="number" name="quantity" value="1" min="1" class="w-full border-stone-300 rounded-md shadow-sm text-sm p-2 border">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-stone-500 mb-1">主定價 (Price RM)</label>
-                        <input type="number" name="price" id="new-item-price" min="0" step="0.01" placeholder="RM" required class="w-full border-stone-300 rounded-md shadow-sm text-sm p-2 border">
-                    </div>
-
-                </div>
-                <div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-medium text-stone-500 mb-1">生產/入庫地 (Studio)</label>
-                        <select name="originStudio" class="w-full border-stone-300 rounded-md shadow-sm text-sm p-2 border bg-white font-bold">
-                            <option value="JB Studio">JB Studio</option>
-                            <option value="PNG Studio">PNG Studio</option>
-                        </select>
-                    </div>
-                    <div class="bg-stone-50 p-2 rounded border border-dashed border-stone-300">
-                        <label class="text-xs font-bold text-stone-700 block mb-1">單品照片 (多選)</label>
-                        <input type="file" name="initialPhotos" accept="image/*" multiple class="block w-full text-[10px]">
-                        <p class="mt-1 text-[9px] text-stone-400">上傳時自動壓縮並建立列表縮圖</p>
-                    </div>
-                </div>
-                <h4 class="workspace-form-section">製作安排</h4><div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <label for="new-item-status" class="block text-xs font-medium text-stone-500 mb-1">初始狀態</label>
-                        <select id="new-item-status" name="initialStatus" onchange="window.syncNewProductionFields()" class="w-full min-h-[44px] border p-2 rounded text-sm bg-white">
-                            <option value="To Make">To Make · 待製作</option>
-                            <option value="Making">Making · 製作中</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="new-item-making-date" class="block text-xs font-medium text-stone-500 mb-1">開始製作日</label>
-                        <input id="new-item-making-date" name="makingDate" type="date" aria-describedby="new-item-production-help" class="w-full min-h-[44px] border p-2 rounded text-sm">
-                    </div>
-                </div>
-                <p id="new-item-production-help" class="text-xs text-stone-500">待製作可選填未來排程；製作中需填實際開始日（馬來西亞日期）。</p>
-                <div class="flex justify-end pt-2 gap-2">
-                    <button type="button" onclick="window.closeModal()" class="text-stone-500 text-sm hover:bg-stone-100 px-3 py-1.5 rounded transition">取消</button>
-                    <button type="submit" id="btn-submit" class="bg-stone-800 text-white px-4 py-2 rounded text-sm shadow-sm transition hover:bg-stone-900">確認新增</button>
-                </div>
+            <form id="add-item-form" onreset="window.resetNewPriceState()" onsubmit="window.handleAddItem(event)" class="space-y-4 production-order-form">
+                <fieldset><legend>1 · 商品資料</legend><div class="production-form-grid">
+                    <div class="production-form-field"><label for="new-item-category">類別</label><select name="category" id="new-item-category" onchange="window.updateNewItemSkuOptions()" required></select></div>
+                    <div class="production-form-field"><label for="new-item-styleSku">Style SKU / 商品</label><select name="styleSku" id="new-item-styleSku" onchange="window.syncNewItemPrice()" required></select></div>
+                    <div class="production-form-field"><label for="new-item-color">顏色</label><input type="text" name="color" id="new-item-color" placeholder="選填"></div>
+                    <div class="production-form-field"><label for="new-item-size">尺寸</label><select name="size" id="new-item-size"><option value="F">F</option><option value="S">S</option><option value="M">M</option><option value="L">L</option></select></div>
+                    <div class="production-form-field"><label for="new-item-quantity">總數量</label><input type="number" name="quantity" id="new-item-quantity" value="1" min="1"></div>
+                    <div class="production-form-field"><label for="new-item-price">主定價（RM）</label><input type="number" name="price" id="new-item-price" min="0" step="0.01" placeholder="RM" required></div>
+                </div><p class="workspace-help">選商品後帶入預設售價，可手動修改。每件商品會取得獨立的 Garment ID。</p></fieldset>
+                <fieldset><legend>2 · 製作安排</legend><div class="production-form-grid">
+                    <div class="production-form-field"><label for="form-month-input">工單月份</label><input type="text" name="month" id="form-month-input" placeholder="例如 Jan 2027"></div>
+                    <div class="production-form-field"><label for="new-item-maker">製作人</label><select name="maker" id="new-item-maker" class="dynamic-maker-select"></select></div>
+                    <div class="production-form-field"><label for="new-item-status">初始狀態</label><select id="new-item-status" name="initialStatus" onchange="window.syncNewProductionFields()"><option value="To Make">To Make · 待製作</option><option value="Making">Making · 製作中</option></select></div>
+                    <div class="production-form-field"><label for="new-item-making-date">開始製作日</label><input id="new-item-making-date" name="makingDate" type="date" aria-describedby="new-item-production-help"></div>
+                    <div class="production-form-field"><label for="new-item-studio">生產 / 入庫地</label><select name="originStudio" id="new-item-studio"><option value="JB Studio">JB Studio</option><option value="PNG Studio">PNG Studio</option></select></div>
+                </div><p id="new-item-production-help" class="workspace-help">待製作可選填未來排程；製作中需填實際開始日（馬來西亞日期）。工單月份獨立保留，不會隨日期自動變更。</p></fieldset>
+                <fieldset><legend>3 · 單品照片</legend><div class="production-form-field"><label for="new-item-photos">上傳照片（可多選）</label><input id="new-item-photos" type="file" name="initialPhotos" accept="image/*" multiple></div><p class="workspace-help">可先建工單、稍後補照片；上傳時會自動壓縮並建立縮圖。</p></fieldset>
+                <div class="production-form-footer"><button type="button" onclick="window.closeModal()">取消</button><button type="submit" id="btn-submit" class="workspace-primary">確認新增</button></div>
             </form>
         </div>
     </div>
@@ -669,33 +637,33 @@
         <div class="bg-white rounded-lg shadow-xl max-w-sm w-full p-6 max-h-[90vh] overflow-y-auto">
             <h3 class="text-lg font-bold text-stone-800 mb-4">編輯主工單資訊</h3>
             <input type="hidden" id="edit-id">
-            <div class="space-y-3">
+            <div class="space-y-3"><h4 class="workspace-form-section">商品與工單資料</h4>
                 <div>
-                    <label class="text-xs text-stone-500">品名</label>
+                    <label class="text-xs text-stone-500" for="edit-itemName">品名</label>
                     <input type="text" id="edit-itemName" class="w-full border p-2 rounded text-sm">
                 </div>
                 <div>
-                    <label class="text-xs text-stone-500">Style SKU</label>
+                    <label class="text-xs text-stone-500" for="edit-styleSku">Style SKU</label>
                     <select id="edit-styleSku" class="w-full border p-2 rounded text-sm bg-white font-mono dynamic-style-sku-select"></select>
                     <p id="edit-styleSku-help" class="mt-1 text-[9px] text-stone-400"></p>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                     <div>
-                        <label class="text-xs text-stone-500">月份</label>
+                        <label class="text-xs text-stone-500" for="edit-month">月份</label>
                         <input type="text" id="edit-month" class="w-full border p-2 rounded text-sm">
                     </div>
                     <div>
-                        <label class="text-xs text-stone-500">類別</label>
+                        <label class="text-xs text-stone-500" for="edit-category">類別</label>
                         <select id="edit-category" class="w-full border p-2 rounded text-sm bg-white dynamic-category-select"></select>
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                       <div>
-                        <label class="text-xs text-stone-500">製作人</label>
+                        <label class="text-xs text-stone-500" for="edit-maker">製作人</label>
                         <select id="edit-maker" class="w-full border p-2 rounded text-sm bg-white dynamic-maker-select"></select>
                       </div>
                       <div>
-                        <label class="text-xs text-stone-500">生產階段</label>
+                        <label class="text-xs text-stone-500" for="edit-status">生產階段</label>
                         <select id="edit-status" class="w-full border p-2 rounded text-sm bg-white">
                             <option value="Pending">Pending</option>
                             <option value="To Make">To Make</option>
@@ -707,17 +675,17 @@
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                     <div>
-                        <label class="text-xs text-stone-700 font-bold">總數量 (可修改)</label>
+                        <label class="text-xs text-stone-700 font-bold" for="edit-quantity">總數量 (可修改)</label>
                         <input type="number" id="edit-quantity" min="1" class="w-full border p-2 rounded text-sm text-stone-700 bg-yellow-50 focus:bg-white transition-colors">
                     </div>
                     <div>
-                        <label class="text-xs text-stone-700 font-bold">主定價 (Price RM)</label>
+                        <label class="text-xs text-stone-700 font-bold" for="edit-price">主定價 (Price RM)</label>
                         <input type="number" id="edit-price" class="w-full border p-2 rounded text-sm font-bold text-stone-700">
                     </div>
                 </div>
                 <div class="grid grid-cols-1 gap-2">
                     <div>
-                        <label class="text-xs text-stone-500">入庫地 (覆寫未出庫)</label>
+                        <label class="text-xs text-stone-500" for="edit-originStudio">入庫地 (覆寫未出庫)</label>
                         <select id="edit-originStudio" class="w-full border p-2 rounded text-sm bg-white font-bold">
                             <option value="JB Studio">JB Studio</option>
                             <option value="PNG Studio">PNG Studio</option>
@@ -727,11 +695,11 @@
                 
                 <div class="grid grid-cols-2 gap-2 pt-2 border-t border-stone-100">
                     <div>
-                        <label class="text-xs text-stone-700 font-bold">開始製作日</label>
+                        <label class="text-xs text-stone-700 font-bold" for="edit-startDate">開始製作日</label>
                         <input type="date" id="edit-startDate" class="w-full border p-2 rounded text-xs text-stone-600">
                     </div>
                     <div>
-                        <label class="text-xs text-stone-700 font-bold">完成日</label>
+                        <label class="text-xs text-stone-700 font-bold" for="edit-completedDate">完成日</label>
                         <input type="date" id="edit-completedDate" class="w-full border p-2 rounded text-xs text-stone-600">
                     </div>
                 </div>
@@ -741,7 +709,7 @@
                     <div id="edit-existing-photos" class="flex flex-wrap gap-2 mb-2 min-h-[40px] p-2 bg-stone-50 rounded border border-dashed border-stone-200">
                     </div>
 
-                    <label class="text-xs text-stone-700 font-bold block mb-2">為此工單追加/補齊照片</label>
+                    <label class="text-xs text-stone-700 font-bold block mb-2" for="edit-addPhotos">為此工單追加/補齊照片</label>
                     <input type="file" id="edit-addPhotos" accept="image/*" multiple class="block w-full text-xs text-stone-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-stone-200 file:text-stone-700">
                     <p class="mt-1 text-[9px] text-stone-400">新照片會自動轉成 WebP 並建立縮圖</p>
                 </div>

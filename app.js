@@ -1,3 +1,5 @@
+import { matchesProductionSearch } from './production-view-utils.js';
+import { installProductionUI } from './production-ui.js';
 import { installWorkspaceUI } from './workspace-ui.js';
 import { parseWorkspaceSearch, itemMatchesWorkspaceSearch, prepareWorkspacePage } from './workspace-utils.js';
 import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
@@ -1252,7 +1254,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             const statusFilter = document.getElementById('prod-filter-status').value;
             
             const fragment = document.createDocumentFragment();
-            let data = db;
+            let data = db.filter(item => matchesProductionSearch(item, document.getElementById('production-search').value, normalizePhotos));
             const { resolveCategory } = getCatalogContext();
             
             if (makerFilter !== 'all') data = data.filter(i => i.maker === makerFilter);
@@ -1283,10 +1285,12 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                 if(item.status === 'Making') statusColor = 'bg-amber-100 text-amber-700';
                 if(item.status === 'QC') statusColor = 'bg-purple-100 text-purple-700';
                 if(item.status === 'Ready') statusColor = 'bg-emerald-100 text-emerald-700';
-                tr.innerHTML = `<td class="px-6 py-4 font-mono text-xs text-stone-500">${escapeHtml(item.month)}</td><td class="px-6 py-4">${reelHTML}</td><td class="px-6 py-4"><div class="font-medium text-stone-800">${escapeHtml(item.itemName)}</div><div class="font-mono text-[10px] text-stone-500">${escapeHtml(item.styleSku || '尚未編號')}</div><div class="text-xs text-stone-400">${escapeHtml(item.color||'-')} ${escapeHtml(item.size||'-')}</div></td><td class="px-6 py-4">${escapeHtml(item.quantity)}</td><td class="px-6 py-4 text-xs">${escapeHtml(item.maker)}</td><td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-xs font-bold ${statusColor}">${escapeHtml(item.status)}</span></td><td class="px-6 py-4 text-xs text-stone-600 font-bold">${item.price ? 'RM'+escapeHtml(item.price) : '-'}</td><td class="px-6 py-4"><button onclick="window.openEditModal(${inlineString(item.id)})" class="text-stone-400 hover:text-stone-800 border p-1 rounded shadow-sm"><i data-lucide="settings-2" class="w-4 h-4"></i></button></td>`;
+                tr.innerHTML = `<td class="px-6 py-4 font-mono text-xs text-stone-500">${escapeHtml(item.month)}</td><td class="px-6 py-4">${reelHTML}</td><td class="px-6 py-4"><div class="font-medium text-stone-800">${escapeHtml(item.itemName)}</div><div class="font-mono text-[10px] text-stone-500">${escapeHtml(item.styleSku || '尚未編號')}</div><div class="text-xs text-stone-400">${escapeHtml(item.color||'-')} ${escapeHtml(item.size||'-')}</div></td><td class="px-6 py-4">${escapeHtml(item.quantity)}</td><td class="px-6 py-4 text-xs">${escapeHtml(item.maker)}</td><td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-xs font-bold ${statusColor}">${escapeHtml(item.status)}</span></td><td class="px-6 py-4 text-xs text-stone-600 font-bold">${item.price ? 'RM'+escapeHtml(item.price) : '-'}</td><td class="px-6 py-4"><button type="button" aria-label="編輯 ${escapeHtml(item.itemName || item.styleSku || '商品')} 工單" onclick="window.openEditModal(${inlineString(item.id)})" class="text-stone-400 hover:text-stone-800 border p-1 rounded shadow-sm">編輯工單</button></td>`;
                 fragment.appendChild(tr);
             });
             tbody.replaceChildren(fragment);
+            window.renderProductionCards(data, page);
+            if (!data.length) tbody.innerHTML = '<tr><td colspan="8" class="production-empty-cell">沒有符合條件的工單，可修改搜尋或清除篩選。</td></tr>';
             updatePaginationControls('production', productionPage, page.totalPages, page.totalItems);
             lucide.createIcons();
         };
@@ -2241,6 +2245,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             if(confirm('確定要移除此照片嗎？（儲存後才會正式生效）')) {
                 window.tempEditPhotos[idx].url = ''; 
                 window.tempEditPhotos[idx].thumbnailUrl = '';
+                document.getElementById('edit-modal').dataset.dirty = 'true';
                 window.renderEditPhotos();
             }
         };
@@ -3555,3 +3560,5 @@ window.closeImageViewer = function() {
 
 
         installWorkspaceUI({ getItems: () => db, getSettings: () => appSettings, normalizePhotos, getCatalogContext, categoryLabel, getPage: () => allocationPage, setPage: value => { allocationPage = value; }, updatePaginationControls, escapeHtml, inlineString, safeImageUrl, formatSoldMoney });
+
+installProductionUI({ escapeHtml, inlineString, safeImageUrl, normalizePhotos, malaysiaDate });
