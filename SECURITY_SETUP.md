@@ -13,7 +13,7 @@
 3. **先部署後端與規則，再合併前台**：
 
    ```bash
-   npx firebase-tools deploy --project stock-planner-7ca50 --only functions:workorders,firestore:rules,storage
+   npx -y firebase-tools@16.0.1 deploy --project stock-planner-7ca50 --only functions:workorders,firestore:rules,storage
    ```
 
    這會部署 `asia-southeast1` 的 `employeeWorkspace` 與 `employeeSaveWorkOrder`。確認 callable 已部署且 Storage 跨服務讀取 Firestore 的權限已啟用；如遇計費方案／IAM／API 前置條件，先完成設定，不要先合併前台。
@@ -22,6 +22,8 @@
 6. 後端就緒後才合併前台，等待 GitHub Pages 更新，再完成管理員與兩個員工帳號的線上驗證。前台本機測試使用模擬帳號，不能替代線上驗證。
 
 停用員工時，將相應 `staff_accounts/{uid}.enabled` 設為 `false`。後端每次呼叫都重新檢查啟用狀態。
+
+員工首次登入時，在登入頁填入已開通的 Email，按「首次登入／重設密碼」自行收取設定郵件並選擇密碼。管理員可建立不含密碼的員工 Auth 帳號；密碼不應共享或提交至版本庫。設定郵件由員工自行點按按鈕後寄出。
 
 ## 原管理員登入設定
 

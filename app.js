@@ -21,7 +21,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         import { escapeHtml, inlineString, safeImageUrl } from "./security-utils.js";
         import { photoMatchesAllocationFilter, DEFAULT_PAGE_SIZE, buildPaginationItems, filterAllocationItemsByCategory, filterAllocationItemsByStyleSku, normalizeGarmentIdSearch, paginate, photoMatchesGarmentSearch, photoMatchesOnlineFilter, prepareAllocationPage } from "./view-utils.js";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
         import { getFirestore, collection, updateDoc, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, arrayUnion } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
         import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
 
@@ -236,6 +236,21 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             document.getElementById('login-email').value = '';
 
             if (!auth) return;
+
+            document.getElementById('login-reset-password').addEventListener('click', async () => {
+                const emailInput = document.getElementById('login-email');
+                if (!emailInput.reportValidity()) return;
+                const button = document.getElementById('login-reset-password');
+                const status = document.getElementById('login-reset-status');
+                button.disabled = true;
+                status.textContent = '處理中…';
+                try {
+                    await sendPasswordResetEmail(auth, emailInput.value.trim().toLowerCase());
+                    status.textContent = '若此 Email 已開通帳號，將收到設定密碼郵件，請一併查看垃圾郵件。';
+                } catch {
+                    status.textContent = '無法寄出設定郵件，請稍後再試。';
+                } finally { button.disabled = false; }
+            });
 
             loginForm.addEventListener('submit', async (event) => {
                 event.preventDefault();
