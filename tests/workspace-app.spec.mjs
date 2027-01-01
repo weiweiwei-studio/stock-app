@@ -206,3 +206,35 @@ test('home month refreshes while idle and when returning to the tab', async ({pa
     await expect(page.locator('#popup-report-start-date')).toHaveValue('2027-03-01');
     await expect(page.locator('#popup-report-end-date')).toHaveValue('2027-03-31');
 });
+
+for (const width of [390, 768, 1280]) {
+    test(`settings workspace keeps catalog editing and navigation usable at ${width}px`, async ({page}) => {
+        await page.setViewportSize({width,height:900});
+        await boot(page);
+        const prefix = width < 1024 ? '#mobile-nav-' : '#nav-';
+        await page.locator(prefix+'settings').click();
+        await expect(page.locator(prefix+'settings')).toHaveAttribute('aria-current','page');
+        await expect(page.getByRole('heading',{name:'工作室設定',exact:true})).toBeVisible();
+        await page.locator('#catalog-search').fill('2ACC013');
+        const price = page.locator('#sku-price-2ACC013');
+        await price.fill('249');
+        await page.evaluate(() => window.renderCatalogWorkspace());
+        await expect(price).toHaveValue('249');
+        await page.locator('#catalog-search').fill('no-matching-product');
+        await expect(page.locator('#catalog-empty')).toBeVisible();
+        await page.locator('#catalog-search').fill('');
+        await page.locator('.settings-add-product > summary').click();
+        await expect(page.locator('#settings-catalog').getByLabel('Style SKU',{exact:true})).toBeVisible();
+        await page.getByRole('link',{name:'製作人與地點',exact:true}).click();
+        await expect(page.getByLabel('新增製作人名稱',{exact:true})).toBeInViewport();
+        await expect(page.locator('#settings-locations-list .settings-fixed-tag')).toHaveCount(3);
+        await expect(page.locator('#settings-locations-list button')).toHaveCount(0);
+        await page.getByRole('link',{name:'備份與維護',exact:true}).click();
+        await expect(page.locator('#system-backup-button')).toBeInViewport();
+        await expect(page.locator('#data-maintenance-panel')).not.toHaveAttribute('open','');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+        await page.locator(prefix+'allocation').click();
+        await expect(page.locator(prefix+'allocation')).toHaveAttribute('aria-current','page');
+        await expect(page.locator('.workspace-piece')).toHaveCount(2);
+    });
+}
