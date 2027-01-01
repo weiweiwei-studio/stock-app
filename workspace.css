@@ -54,6 +54,9 @@ button:disabled { cursor: wait; opacity: .55; }
 .workspace-analysis-title { border-top: 1px solid var(--workspace-border); padding-top: 26px; font-size: 17px; font-weight: 700; }
 .workspace-form-section { padding-top: 14px; border-top: 1px solid var(--workspace-border); font-size: 13px; font-weight: 700; }
 #add-modal button, #edit-modal button, #detail-modal button { min-height: 44px; }
+#detail-modal-panel > div:last-child > div:first-child { gap: 10px; }
+#detail-modal-panel > div:last-child > div:first-child > div:first-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+#detail-modal-panel button[aria-label="關閉商品詳情"] { flex: 0 0 44px; width: 44px; height: 44px; position: relative; z-index: 1; }
 #add-modal label, #edit-modal label, #detail-modal label { font-size: 12px; }
 #add-modal input:not([type="file"]), #add-modal select, #edit-modal input:not([type="file"]), #edit-modal select { min-height: 44px; min-width: 0; }
 #add-modal > div, #edit-modal > div { border-radius: 16px; }
