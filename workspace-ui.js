@@ -64,6 +64,7 @@ export function installWorkspaceUI(context) {
     }
 
     function renderPiece({ item, photo, photoIndex }) {
+        const readOnly = window.canManageInventory?.() === false;
         const sold = photo.status === 'Sold';
         const online = photo.locations.some(location => location.toUpperCase() === 'ONLINE');
         const physical = photo.locations.filter(location => location.toUpperCase() !== 'ONLINE');
@@ -81,7 +82,7 @@ export function installWorkspaceUI(context) {
             <div class="workspace-piece-meta"><span>${esc(item.size || '—')}${item.color ? ` · ${esc(item.color)}` : ''}</span><strong>${esc(money)}</strong></div>
             <div class="workspace-piece-location"><span>實體地點</span><strong>${esc(physical.join(' · ') || '無地點')}</strong></div>
             <div class="workspace-online-state">Online：${sold ? '已售出' : online ? '已標記上架' : '未標記上架'}${photo.notes ? ' · 有備註' : ''}</div>
-            ${sold ? `<button type="button" onclick="${open}">查看售出資料</button>` : `${dispatch}<div class="workspace-piece-actions"><button type="button" onclick="${open}">詳情</button><button type="button" class="workspace-sale-button" onclick="window.quickStartSold(event, ${arg(item.id)}, ${photoIndex})">售出</button></div>${online ? `<button type="button" class="workspace-online-action" onclick="${open}">管理上架標記</button>` : `<label class="workspace-label">Online 上架標記<select aria-label="${esc(identity)} 上架標記" onchange="window.quickDispatch(event, ${arg(item.id)}, ${photoIndex}, this.value)"><option value="" disabled selected>尚未標記上架</option><option value="Online">標記已上架 Online</option></select></label>`}`}
+            ${readOnly ? `<button type="button" onclick="${open}">查看商品與位置</button>` : sold ? `<button type="button" onclick="${open}">查看售出資料</button>` : `${dispatch}<div class="workspace-piece-actions"><button type="button" onclick="${open}">詳情</button><button type="button" class="workspace-sale-button" onclick="window.quickStartSold(event, ${arg(item.id)}, ${photoIndex})">售出</button></div>${online ? `<button type="button" class="workspace-online-action" onclick="${open}">管理上架標記</button>` : `<label class="workspace-label">Online 上架標記<select aria-label="${esc(identity)} 上架標記" onchange="window.quickDispatch(event, ${arg(item.id)}, ${photoIndex}, this.value)"><option value="" disabled selected>尚未標記上架</option><option value="Online">標記已上架 Online</option></select></label>`}`}
             </div></article>`;
     }
 

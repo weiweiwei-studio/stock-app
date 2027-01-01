@@ -3,3 +3,5 @@ firebase-debug.log
 node_modules/
 test-results/
 playwright-report/
+*-debug.log
+*.local.mjs

@@ -16,12 +16,24 @@ service cloud.firestore {
         );
     }
 
+    match /staff_accounts/{uid} {
+      allow get: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow list, create, update, delete: if isAdmin();
+    }
+
     match /stock_items/{itemId} {
       allow read, delete: if isAdmin();
       allow create: if isAdmin()
         && request.resource.data._version == 1;
       allow update: if isAdmin()
         && hasValidVersionIncrement();
+      match /work_order_revisions/{version} {
+        allow read: if isAdmin();
+        allow create: if isAdmin()
+          && request.resource.data.actor.uid == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
     }
 
     match /settings/{settingId} {

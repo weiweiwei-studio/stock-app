@@ -4,5 +4,36 @@
   },
   "storage": {
     "rules": "storage.rules"
+  },
+  "functions": [
+    {
+      "source": ".",
+      "codebase": "workorders",
+      "runtime": "nodejs22",
+      "ignore": [
+        "node_modules",
+        ".git",
+        ".firebase",
+        "test-results",
+        "tests",
+        "tests-rules",
+        "*.test.mjs",
+        "*.local.mjs",
+        "*-debug.log",
+        "README.md"
+      ]
+    }
+  ],
+  "emulators": {
+    "firestore": {
+      "port": 8080
+    },
+    "storage": {
+      "port": 9199
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
   }
 }
