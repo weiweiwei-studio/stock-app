@@ -75,6 +75,12 @@ for (const width of [390, 1280]) {
         await page.getByRole('button', { name: '清除篩選', exact: true }).click();
         await page.locator('#production-search').fill('2ACC013-003');
         await expect(page.locator('#production-result-count')).toContainText('共 1 張工單');
+        await page.evaluate(() => window.switchView('dashboard'));
+        await page.getByRole('button', { name: '待品檢工單 →', exact: true }).click();
+        await expect(page.locator('#production-search')).toHaveValue('');
+        await expect(page.locator('#prod-filter-status')).toHaveValue('QC');
+        await expect(page.locator('#production-result-count')).toContainText('共 0 張工單');
+        await page.getByRole('button', { name: '清除篩選', exact: true }).click();
         await expect(page.locator(width === 390 ? '#production-mobile-list' : '.production-desktop-table')).toBeVisible();
         await page.getByRole('button', { name: '編輯 Demon Bonnet 工單', exact: true }).click();
         await expect(page.locator('#edit-itemName')).toHaveValue('Demon Bonnet');
