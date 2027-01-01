@@ -1,3 +1,5 @@
+import { installWorkspaceUI } from './workspace-ui.js';
+import { parseWorkspaceSearch, itemMatchesWorkspaceSearch, prepareWorkspacePage } from './workspace-utils.js';
 import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         import { ADMIN_EMAIL, getAuthErrorMessage, isAuthorizedAdmin } from "./auth-utils.js";
         import { isLocationReferenced, isStyleSkuReferenced, partitionStockItems } from "./archive-utils.js";
@@ -15,7 +17,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         import { getRemainingTimeout, mapWithConcurrency, summarizeCurrentLocations } from "./pdf-export-utils.js";
         import { MIGRATION_BATCH_SIZE, collectMigrationState, makeBackupPayload } from "./image-migration-utils.js";
         import { escapeHtml, inlineString, safeImageUrl } from "./security-utils.js";
-        import { DEFAULT_PAGE_SIZE, buildPaginationItems, filterAllocationItemsByCategory, filterAllocationItemsByStyleSku, normalizeGarmentIdSearch, paginate, photoMatchesGarmentSearch, photoMatchesOnlineFilter, prepareAllocationPage } from "./view-utils.js";
+        import { photoMatchesAllocationFilter, DEFAULT_PAGE_SIZE, buildPaginationItems, filterAllocationItemsByCategory, filterAllocationItemsByStyleSku, normalizeGarmentIdSearch, paginate, photoMatchesGarmentSearch, photoMatchesOnlineFilter, prepareAllocationPage } from "./view-utils.js";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
         import { getFirestore, collection, updateDoc, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, arrayUnion } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
@@ -1300,18 +1302,19 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             document.getElementById('view-production').scrollIntoView({ behavior: 'smooth', block: 'start' });
         };
 
-        window.renderAllocationList = function() {
+        window.renderAllocationBatches = function() {
             const tbody = document.getElementById('allocation-table-body');
             const locFilter = document.getElementById('alloc-filter-location').value;
             const onlineFilter = document.getElementById('alloc-filter-online').value;
             const catFilter = document.getElementById('alloc-filter-category').value;
             const styleSkuFilter = document.getElementById('alloc-filter-style-sku').value;
-            const garmentIdSearch = normalizeGarmentIdSearch(document.getElementById('allocation-garment-search').value);
+            const workspaceSearch = parseWorkspaceSearch(document.getElementById('allocation-garment-search').value);
+            const garmentIdSearch = workspaceSearch.garment;
             const fragment = document.createDocumentFragment();
             const { resolveCategory } = getCatalogContext();
 
             const page = prepareAllocationPage({
-                items: db,
+                items: db.filter(item => itemMatchesWorkspaceSearch(item, workspaceSearch.text)),
                 categoryFilter: catFilter,
                 styleSkuFilter,
                 garmentIdSearch,
@@ -1347,7 +1350,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
 
                     mappedPhotos.forEach(({p, idx}) => {
                         if (garmentIdSearch && !photoMatchesGarmentSearch(p, garmentIdSearch)) return;
-                        if (!garmentIdSearch && !photoMatchesOnlineFilter(p, onlineFilter)) return;
+                        if (!garmentIdSearch && (!photoMatchesOnlineFilter(p, onlineFilter) || !photoMatchesAllocationFilter(p, locFilter))) return;
                         const isOnline = p.locations.some(l => l.toUpperCase() === 'ONLINE');
                         
                         if (!garmentIdSearch && locFilter !== 'all' && locFilter !== 'Sold' && locFilter !== 'Unallocated') {
@@ -1830,6 +1833,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             
             renderDetailLocationButtons();
             document.getElementById('detail-modal').classList.remove('hidden');
+            document.getElementById('detail-modal').dataset.dirty = '';
         };
         
         window.renderDetailLocationButtons = function() {
@@ -1853,8 +1857,8 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             const isOnlineSelected = tempLocations.some(l => l.toUpperCase() === 'ONLINE');
             const onlineBtnClass = isOnlineSelected ? 'bg-emerald-500 text-white border-emerald-500 shadow-sm' : 'bg-white text-stone-500 border-stone-200 hover:border-emerald-300';
             onlineContainer.innerHTML = `
-                <label class="text-[11px] font-bold text-stone-700 uppercase tracking-wider mb-2 block">2. 線上商店狀態</label>
-                <button onclick="window.toggleDetailLocation('Online')" class="w-full border rounded py-2 text-xs font-bold transition-colors ${onlineBtnClass}">🌐 上架至 Online (網店營運中) ${isOnlineSelected ? '✓' : ''}</button>
+                <label class="text-[11px] font-bold text-stone-700 uppercase tracking-wider mb-2 block">Online 上架標記</label>
+                <button onclick="window.toggleDetailLocation('Online')" class="w-full border rounded py-2 text-xs font-bold transition-colors ${onlineBtnClass}">🌐 標記已上架 Online（不會同步官網） ${isOnlineSelected ? '✓' : ''}</button>
             `;
         };
         
@@ -1909,7 +1913,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                     }
                     return patch;
                 }, false, detailBaseVersion);
-                window.closeDetailModal(); 
+                window.closeDetailModal(true); 
             } catch(e) { 
                 alert("儲存失敗: " + e.message); 
             } finally {
@@ -2059,7 +2063,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                     }
                     return nextPatch;
                 }, true, detailBaseVersion);
-                window.closeDetailModal();
+                window.closeDetailModal(true);
                 return true;
             } catch (error) {
                 setSoldWriteStatus(`未写入 Firebase：${error.message}。请确认网络后重试。`, true);
@@ -2104,7 +2108,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                 button.textContent = '确认回到库存';
             }
         };
-        window.closeDetailModal = () => document.getElementById('detail-modal').classList.add('hidden');
+        window.closeDetailModal = (saved = false) => { if (saved || window.confirmWorkspaceClose('detail-modal')) document.getElementById('detail-modal').classList.add('hidden'); };
 
         function allocateGarmentIdsFromCounter(counterData, photos, styleSku) {
             const sku = normalizeStyleSku(styleSku);
@@ -2173,7 +2177,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                         createdAt: serverTimestamp()
                     });
                 });
-                window.closeModal(); 
+                window.closeModal(true); 
                 e.target.reset();
                 window.syncNewProductionFields(); 
             } catch (error) { console.error(error); alert("Error: " + error.message); } finally { btn.innerText = '確認新增'; btn.disabled = false; } 
@@ -2206,7 +2210,8 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             window.tempEditPhotos = JSON.parse(JSON.stringify(normalizePhotos(item)));
             window.renderEditPhotos();
 
-            document.getElementById('edit-modal').classList.remove('hidden'); 
+            document.getElementById('edit-modal').classList.remove('hidden');
+            document.getElementById('edit-modal').dataset.dirty = ''; 
         };
 
         window.renderEditPhotos = () => {
@@ -2240,7 +2245,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             }
         };
         
-        window.closeEditModal = () => document.getElementById('edit-modal').classList.add('hidden');
+        window.closeEditModal = (saved = false) => { if (saved || window.confirmWorkspaceClose('edit-modal')) document.getElementById('edit-modal').classList.add('hidden'); };
         
         window.handleEditSubmit = async () => { 
             const id = document.getElementById('edit-id').value; 
@@ -2352,7 +2357,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                         updatedAt: serverTimestamp()
                     });
                 });
-                window.closeEditModal(); 
+                window.closeEditModal(true); 
             } catch(error) { 
                 console.error(error); alert("Error: " + error.message); 
             } finally { 
@@ -2376,7 +2381,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                         updatedAt: serverTimestamp()
                     });
                 });
-                window.closeEditModal();
+                window.closeEditModal(true);
             } catch (error) {
                 alert('封存失敗：' + error.message);
             }
@@ -2588,9 +2593,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                 .map(i => `<span class="bg-stone-100 px-2 py-1 rounded text-xs mr-1 mb-1 inline-block border cursor-pointer hover:bg-red-50 hover:text-red-500" onclick="window.removeSetting(${inlineString(type)}, ${inlineString(i)})">${escapeHtml(i)} &times;</span>`).join('');
             document.getElementById('settings-makers-list').innerHTML = render('makers'); 
             document.getElementById('settings-locations-list').innerHTML = render('locations'); 
-            document.getElementById('settings-styleSkus-list').innerHTML = normalizeStyleSkuCatalog(appSettings.styleSkus)
-                .map(entry => `<div class="mb-2"><span class="bg-stone-100 px-2 py-1 rounded text-[10px] mr-1 mb-1 inline-block border cursor-pointer hover:bg-red-50 hover:text-red-500" onclick="window.removeStyleSku(${inlineString(entry.sku)})"><b>${escapeHtml(entry.category || 'OTHER')}</b> · <b class="font-mono">${escapeHtml(entry.sku)}</b>${entry.name ? ` · ${escapeHtml(entry.name)}` : ''} &times;</span><label class="text-xs text-stone-600">RM 預設售價 <input id="sku-price-${escapeHtml(entry.sku)}" type="number" min="0" step="0.01" value="${escapeHtml(appSettings.skuPrices?.[entry.sku] ?? '')}" aria-label="${escapeHtml(entry.sku)} RM 預設售價" class="border p-2 rounded text-sm" placeholder="未設定"><button type="button" onclick="window.saveSkuPrice(${inlineString(entry.sku)}, this)" class="border p-2 rounded text-sm">儲存售價</button></label></div>`)
-                .join('');
+            window.renderCatalogWorkspace();
             document.getElementById('popup-event-name').value = appSettings.popupEvent.name;
             document.getElementById('popup-event-location').value = appSettings.popupEvent.location;
             document.getElementById('popup-event-start').value = appSettings.popupEvent.startDate;
@@ -3254,6 +3257,11 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                     else prices[sku] = Number(raw);
                     transaction.update(settingsRef, { skuPrices: prices });
                 });
+                input.dataset.dirty = '';
+                const currentInput = document.getElementById('sku-price-' + sku);
+                if (currentInput && currentInput.value === input.value) currentInput.dataset.dirty = '';
+                const feedback = document.getElementById('catalog-save-status');
+                if (feedback) feedback.textContent = `${sku} 售價已儲存`;
             } catch (error) { alert('售價儲存失敗：' + error.message); }
             finally { button.disabled = false; }
         };
@@ -3289,8 +3297,9 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             window.syncNewProductionFields();
             window.updateNewItemSkuOptions();
             document.getElementById('add-modal').classList.remove('hidden');
+            document.getElementById('add-modal').dataset.dirty = '';
         };
-        window.closeModal = () => document.getElementById('add-modal').classList.add('hidden');
+        window.closeModal = (saved = false) => { if (saved || window.confirmWorkspaceClose('add-modal')) document.getElementById('add-modal').classList.add('hidden'); };
         // 打開照片放大視窗
 window.openImageViewer = function(url) {
     const imageUrl = safeImageUrl(url);
@@ -3316,7 +3325,8 @@ window.closeImageViewer = function() {
             const onlineFilter = document.getElementById('alloc-filter-online').value;
             const catFilter = document.getElementById('alloc-filter-category').value;
             const styleSkuFilter = document.getElementById('alloc-filter-style-sku').value;
-            const garmentIdSearch = normalizeGarmentIdSearch(document.getElementById('allocation-garment-search').value);
+            const workspaceSearch = parseWorkspaceSearch(document.getElementById('allocation-garment-search').value);
+            const garmentIdSearch = workspaceSearch.garment;
             const displayLocRaw = document.getElementById('alloc-filter-location').options[document.getElementById('alloc-filter-location').selectedIndex]?.text || locFilter;
             const displayLoc = locFilter === 'all' ? '全部地點' : displayLocRaw.replace(/[\(🌐🚚🏠\)]/g, '').trim();
             const displayCat = catFilter === 'all' ? '全部類別' : (catFilter === 'legacy' ? '未配對舊資料' : categoryLabel(catFilter));
@@ -3333,7 +3343,7 @@ window.closeImageViewer = function() {
             const categoryItems = garmentIdSearch
                 ? db.filter(item => normalizePhotos(item).some(photo => photoMatchesGarmentSearch(photo, garmentIdSearch)))
                 : filterAllocationItemsByCategory(
-                    db.filter(i => i.status === 'Ready' || i.status === 'In Studio' || i.status === 'Sold' || i.status === 'Partial Sold'),
+                    db.filter(i => (i.status === 'Ready' || i.status === 'In Studio' || i.status === 'Sold' || i.status === 'Partial Sold') && itemMatchesWorkspaceSearch(i, workspaceSearch.text)),
                     catFilter,
                     resolveCategory
                 );
@@ -3347,7 +3357,7 @@ window.closeImageViewer = function() {
                 if (garmentIdSearch) {
                     locPhotos = photos.filter(photo => photoMatchesGarmentSearch(photo, garmentIdSearch));
                 } else if (locFilter === 'all') {
-                    locPhotos = photos;
+                    locPhotos = photos.filter(p => p.status !== 'Sold');
                 } else if (locFilter === 'Sold') {
                     locPhotos = photos.filter(p => p.status === 'Sold');
                 } else if (locFilter === 'Unallocated') {
@@ -3455,7 +3465,7 @@ window.closeImageViewer = function() {
                 <div class="pdf-report-header" style="text-align: center; margin-bottom: 25px; border-bottom: 2px solid #78716c; padding-bottom: 15px; page-break-inside: avoid; break-inside: avoid;">
                     <h2 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 2px; color: #1c1917;">WEIWEIWEI 庫存清單</h2>
                     <div style="margin-top: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 16px; font-size: 12px; line-height: 1.45; color: #78716c; text-align: left;">
-                        <span style="flex: 1 1 360px; min-width: 0; overflow-wrap: anywhere; word-break: break-word;">📍 篩選: <b style="color: #1c1917;">${escapeHtml(garmentIdSearch ? `Garment ID · ${garmentIdSearch}` : `${displayLoc} · ${displayCat} · ${displayStyle}${onlineFilter === 'not-online' ? ' · 未上架 Online' : ''}`)}</b></span>
+                        <span style="flex: 1 1 360px; min-width: 0; overflow-wrap: anywhere; word-break: break-word;">📍 篩選: <b style="color: #1c1917;">${escapeHtml(garmentIdSearch ? `Garment ID · ${garmentIdSearch}` : `${workspaceSearch.text ? `搜尋 ${workspaceSearch.text} · ` : ''}${displayLoc} · ${displayCat} · ${displayStyle}${onlineFilter === 'not-online' ? ' · 未上架 Online' : ''}`)}</b></span>
                         <span style="white-space: nowrap;">📦 總計件數: <b style="color: #b45309; font-size: 14px;">${totalQty} 件</b></span>
                         <span style="white-space: nowrap;">🕒 盤點時間: ${dateStr}</span>
                     </div>
@@ -3543,3 +3553,5 @@ window.closeImageViewer = function() {
             lucide.createIcons();
         }
 
+
+        installWorkspaceUI({ getItems: () => db, getSettings: () => appSettings, normalizePhotos, getCatalogContext, categoryLabel, getPage: () => allocationPage, setPage: value => { allocationPage = value; }, updatePaginationControls, escapeHtml, inlineString, safeImageUrl, formatSoldMoney });
