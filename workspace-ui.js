@@ -35,6 +35,7 @@ export function installWorkspaceUI(context) {
         window.renderAllocationList();
     };
     window.openQcWorkspace = () => {
+        byId('production-search').value = '';
         byId('prod-filter-status').value = 'QC';
         ['prod-filter-maker', 'prod-filter-category', 'prod-filter-style-sku'].forEach(id => { byId(id).value = 'all'; });
         window.handleCategoryFilterChange('prod');
