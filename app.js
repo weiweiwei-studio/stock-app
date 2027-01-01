@@ -2796,14 +2796,19 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
 
         window.renderSettingsView = function() { 
             const render = (type) => [...new Set((appSettings[type]||[]).map(x=>type==='categories'?getCleanCategory(x):x).filter(Boolean))]
-                .map(i => `<span class="bg-stone-100 px-2 py-1 rounded text-xs mr-1 mb-1 inline-block border cursor-pointer hover:bg-red-50 hover:text-red-500" onclick="window.removeSetting(${inlineString(type)}, ${inlineString(i)})">${escapeHtml(i)} &times;</span>`).join('');
+                .map(i => type === 'locations' && ['JB Studio', 'PNG Studio', 'Online'].includes(i)
+                    ? `<span class="settings-fixed-tag">${escapeHtml(i)}<small>固定</small></span>`
+                    : `<button type="button" class="settings-remove-tag" aria-label="移除 ${escapeHtml(i)}" onclick="window.removeSetting(${inlineString(type)}, ${inlineString(i)})">${escapeHtml(i)} <span aria-hidden="true">×</span></button>`).join('');
             document.getElementById('settings-makers-list').innerHTML = render('makers'); 
             document.getElementById('settings-locations-list').innerHTML = render('locations'); 
             window.renderCatalogWorkspace();
-            document.getElementById('popup-event-name').value = appSettings.popupEvent.name;
-            document.getElementById('popup-event-location').value = appSettings.popupEvent.location;
-            document.getElementById('popup-event-start').value = appSettings.popupEvent.startDate;
-            document.getElementById('popup-event-end').value = appSettings.popupEvent.endDate;
+            const popupForm = document.querySelector('.settings-popup-form');
+            const popupFields = { name: 'popup-event-name', location: 'popup-event-location', startDate: 'popup-event-start', endDate: 'popup-event-end' };
+            const matchesSaved = Object.entries(popupFields).every(([key, id]) => document.getElementById(id).value.trim() === appSettings.popupEvent[key]);
+            if (popupForm.dataset.dirty !== 'true' || matchesSaved) {
+                Object.entries(popupFields).forEach(([key, id]) => { document.getElementById(id).value = appSettings.popupEvent[key]; });
+                delete popupForm.dataset.dirty;
+            }
             renderArchivedItems();
         };
 
@@ -3492,7 +3497,12 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             document.querySelectorAll('section[id^="view-"]').forEach(el => el.classList.add('hidden'));
             document.getElementById(`view-${v}`).classList.remove('hidden');
             document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('nav-active'));
-            document.getElementById(`nav-${v}`)?.classList.add('nav-active');
+            document.querySelectorAll('.nav-item').forEach(el => el.removeAttribute('aria-current'));
+            [`nav-${v}`, `mobile-nav-${v}`].forEach(id => {
+                const button = document.getElementById(id);
+                button?.classList.add('nav-active');
+                button?.setAttribute('aria-current', 'page');
+            });
             renderActiveView();
         };
         window.updateRole = () => {
