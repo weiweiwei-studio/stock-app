@@ -2802,10 +2802,13 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             document.getElementById('settings-makers-list').innerHTML = render('makers'); 
             document.getElementById('settings-locations-list').innerHTML = render('locations'); 
             window.renderCatalogWorkspace();
-            document.getElementById('popup-event-name').value = appSettings.popupEvent.name;
-            document.getElementById('popup-event-location').value = appSettings.popupEvent.location;
-            document.getElementById('popup-event-start').value = appSettings.popupEvent.startDate;
-            document.getElementById('popup-event-end').value = appSettings.popupEvent.endDate;
+            const popupForm = document.querySelector('.settings-popup-form');
+            const popupFields = { name: 'popup-event-name', location: 'popup-event-location', startDate: 'popup-event-start', endDate: 'popup-event-end' };
+            const matchesSaved = Object.entries(popupFields).every(([key, id]) => document.getElementById(id).value.trim() === appSettings.popupEvent[key]);
+            if (popupForm.dataset.dirty !== 'true' || matchesSaved) {
+                Object.entries(popupFields).forEach(([key, id]) => { document.getElementById(id).value = appSettings.popupEvent[key]; });
+                delete popupForm.dataset.dirty;
+            }
             renderArchivedItems();
         };
 

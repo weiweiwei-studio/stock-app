@@ -233,7 +233,7 @@ main { padding-top: 28px; }
 .settings-panel button { min-height: 44px; border-radius: 7px; font-size: 13px; }
 .settings-add-product-grid > button { padding: 10px 16px; }
 .settings-tag-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
-.settings-fixed-tag, .settings-remove-tag { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 9px 12px; border: 1px solid var(--workspace-border); border-radius: 7px; font-size: 13px; background: #f6f4f1; color: #57534e; }
+.settings-fixed-tag, .settings-remove-tag { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; padding: 9px 12px; border: 1px solid var(--workspace-border); border-radius: 7px; font-size: 13px; background: #f6f4f1; color: #57534e; }
 .settings-fixed-tag small { font-size: 11px; color: #78716c; }
 .settings-remove-tag:hover { border-color: #dba7bd; background: #fdf2f8; color: #912253; }
 .settings-inline-add { display: flex; gap: 8px; }

@@ -503,7 +503,7 @@
                 <div class="settings-panel settings-popup">
                     <h3 class="font-bold text-stone-700">目前 Popup 銷售活動</h3>
                     <p class="mt-1 settings-description text-stone-400">新售出记录会使用此活动；更改设定不会修改旧销售。</p>
-                    <div class="settings-popup-form">
+                    <div class="settings-popup-form" oninput="this.dataset.dirty='true'">
                         <label class="block text-xs font-bold text-stone-600">活动名称<input id="popup-event-name" class="mt-1 min-h-[44px] w-full rounded border px-2 font-normal" placeholder="例如 Common Rare Singapore · Sep 2026"></label>
                         <label class="block text-xs font-bold text-stone-600">售出地点<input id="popup-event-location" class="mt-1 min-h-[44px] w-full rounded border px-2 font-normal" placeholder="例如 Singapore Popup"></label>
                         <div class="grid grid-cols-2 gap-2">

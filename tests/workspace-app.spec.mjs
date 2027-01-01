@@ -11,7 +11,7 @@ async function boot(page, employeeName = null) {
             export const updateDoc=async()=>{throw Error('Test must not write')}; export const runTransaction=async()=>{throw Error('Test must not write')}; export const serverTimestamp=()=>({}); export const arrayUnion=(...values)=>values;
             const settings={locations:['JB Studio','PNG Studio','Online'],makers:['Kim'],skuPrices:{'2ACC013':239},styleSkus:[]};
             export const getDoc=async target=>({exists:()=>true,data:()=>target.path?.startsWith('staff_accounts/')?${JSON.stringify({name:employeeName,enabled:true})}:settings});
-            export const onSnapshot=(target,callback)=>{queueMicrotask(()=>{
+            export const onSnapshot=(target,callback)=>{if(target.path==='settings/config')window.emitSettings=patch=>{Object.assign(settings,patch);callback({exists:()=>true,data:()=>settings})};queueMicrotask(()=>{
                 if(target.path==='settings/config') callback({exists:()=>true,data:()=>settings});
                 else callback({docChanges:()=>[{type:'added',doc:{id:'batch-a',data:()=>({status:'Partial Sold',itemName:'Demon Bonnet',styleSku:'2ACC013',category:'ACCESSORY',month:'Jan',maker:'Kim',price:239,quantity:3,_version:1,createdAt:'2026-12-31T16:05:00Z',completedAt:'2027-01-03T16:00:00Z',photos:[
                     {status:'Sold',garmentId:'2ACC013-001',locations:['JB Studio'],soldPrice:139,soldAt:'2027-01-02T04:00:00Z'},
@@ -238,3 +238,39 @@ for (const width of [390, 768, 1280]) {
         await expect(page.locator('.workspace-piece')).toHaveCount(2);
     });
 }
+
+ test('popup draft survives live updates and resumes syncing after its values are saved',async({page})=>{
+    await boot(page);
+    await page.evaluate(()=>window.switchView('settings'));
+    const name=page.locator('#popup-event-name');
+    const location=page.locator('#popup-event-location');
+    const start=page.locator('#popup-event-start');
+    const end=page.locator('#popup-event-end');
+    await name.fill('Draft event');await location.fill('Draft location');
+    await start.fill('2027-03-01');await end.fill('2027-03-03');
+    const longName='Stockist'.repeat(20);
+    await page.evaluate(longName=>window.emitSettings({makers:[longName],locations:['JB Studio','PNG Studio','Online',longName]}),longName);
+    await expect(page.locator('#settings-makers-list')).toContainText(longName);
+    await expect(name).toHaveValue('Draft event');await expect(location).toHaveValue('Draft location');
+    await expect(start).toHaveValue('2027-03-01');await expect(end).toHaveValue('2027-03-03');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth)).toBe(false);
+    await page.evaluate(()=>window.emitSettings({popupEvent:{name:'Draft event',location:'Draft location',startDate:'2027-03-01',endDate:'2027-03-03'}}));
+    await expect(page.locator('.settings-popup-form')).not.toHaveAttribute('data-dirty','true');
+    await page.evaluate(()=>window.emitSettings({popupEvent:{name:'Next event',location:'Next location',startDate:'2027-04-01',endDate:'2027-04-03'}}));
+    await expect(name).toHaveValue('Next event');await expect(location).toHaveValue('Next location');
+    await expect(start).toHaveValue('2027-04-01');await expect(end).toHaveValue('2027-04-03');
+ });
+
+ test('navigation stays available on both sides of its responsive breakpoints',async({page})=>{
+    await boot(page);
+    for(const width of [320,640,700,701,1023,1024]) {
+        await page.setViewportSize({width,height:900});
+        const prefix=width<1024?'#mobile-nav-':'#nav-';
+        await page.locator(prefix+'settings').click();
+        await expect(page.locator(prefix+'settings')).toHaveAttribute('aria-current','page');
+        await expect(page.locator(width<1024?'#nav-settings':'#mobile-nav-settings')).toBeHidden();
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth)).toBe(false);
+        await page.locator(prefix+'production').click();
+        await expect(page.locator(prefix+'production')).toHaveAttribute('aria-current','page');
+    }
+ });
