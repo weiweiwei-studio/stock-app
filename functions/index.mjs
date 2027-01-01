@@ -3,6 +3,7 @@ import { getFirestore, FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { saveEmployeeOrder, publicEmployeeItem, requireEmployeeActor } from '../employee-work-order-service.js';
 import { DEFAULT_STYLE_SKUS, normalizeStyleSkuCatalog } from '../sku-utils.js';
+import { isArchived } from '../archive-utils.js';
 initializeApp();
 function wire(value) {
     if (value?.toMillis) return { seconds: Math.floor(value.toMillis() / 1000), nanoseconds: 0 };
@@ -26,7 +27,7 @@ export const employeeWorkspace = onCall(options, async request => {
     let query = db.collection('stock_items').orderBy(FieldPath.documentId()).limit(100);
     if (cursor) query = query.startAfter(cursor);
     const result = await query.get();
-    const items = result.docs.filter(doc => !doc.data().archived).map(doc => publicEmployeeItem(doc.id, doc.data()));
+    const items = result.docs.filter(doc => !isArchived(doc.data())).map(doc => publicEmployeeItem(doc.id, doc.data()));
     let settings;
     if (!cursor) {
         const raw = (await db.collection('settings').doc('config').get()).data() || {};

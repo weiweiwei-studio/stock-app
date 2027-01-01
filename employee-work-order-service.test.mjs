@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
 import { canEmployeeEditOrder, publicEmployeeItem, requireEmployeeActor, saveEmployeeOrder, validateEmployeeOrder, validateEmployeePhoto } from './employee-work-order-service.js';
 const settings = { styleSkus: [{sku:'2ACC013',name:'Demon Bonnet',category:'ACCESSORY'}], skuPrices:{'2ACC013':239} };
 const actor = {uid:'employee-a',name:'Eunice'};
@@ -57,7 +59,7 @@ test('employees can complete another maker work order while preserving inventory
 });
 test('sold, dispatched, online, archived and unnumbered legacy pieces require admin edits',async()=>{
     const db=fakeDb({'settings/config':settings});const {id}=await saveEmployeeOrder(db,actor,request(),options);const original=structuredClone(db.records.get('stock_items/'+id));
-    for(const mutate of [item=>item.photos[0].status='Sold',item=>item.photos[0].locations=['Stockist'],item=>item.photos[0].locations.push('Online'),item=>item.archived=true,item=>delete item.photos[0].garmentId]){
+    for(const mutate of [item=>item.photos[0].status='Sold',item=>item.photos[0].locations=['Stockist'],item=>item.photos[0].locations.push('Online'),item=>item.archived=true,item=>item.archivedAt=now,item=>delete item.photos[0].garmentId]){
         const item=structuredClone(original);mutate(item);assert.equal(canEmployeeEditOrder(item),false);db.records.set('stock_items/'+id,item);
         await assert.rejects(saveEmployeeOrder(db,actor,{...request(),id,expectedVersion:1,photos:original.photos},options),/管理員/);
     }
@@ -89,4 +91,45 @@ test('editing a maker preserves each studio location and new uploaded pieces rem
     assert.equal(canEmployeeEditOrder(updated),true);
     await saveEmployeeOrder(db,actor,{...request(),id,expectedVersion:2,originStudio:'PNG Studio',quantity:3,photos:updated.photos},options);
     assert.deepEqual(db.records.get('stock_items/'+id).photos.map(photo=>photo.locations),[['PNG Studio'],['PNG Studio'],['PNG Studio']]);
+});
+test('received work orders cannot transfer stock, change counts or return to production through employee edits',async()=>{
+    const db=fakeDb({'settings/config':settings});
+    const {id}=await saveEmployeeOrder(db,actor,request(),options);
+    const original=db.records.get('stock_items/'+id);
+    await saveEmployeeOrder(db,actor,{...request(),id,expectedVersion:1,status:'Ready',completedDate:'2027-01-01',photos:original.photos},options);
+    const received=db.records.get('stock_items/'+id);
+    const update={...request(),id,expectedVersion:2,status:'Ready',completedDate:'2027-01-01',photos:received.photos};
+    const writes=db.writes.length;
+    for(const change of [{originStudio:'PNG Studio'},{quantity:1},{quantity:3},{status:'Making',completedDate:''},{photos:[...received.photos,{url:'',thumbnailUrl:''}]}]) {
+        await assert.rejects(saveEmployeeOrder(db,actor,{...update,...change},options),/管理員/);
+        assert.equal(db.writes.length,writes);
+    }
+    await saveEmployeeOrder(db,{uid:'employee-b',name:'Lijin'},{...update,maker:'Kim'},options);
+    const after=db.records.get('stock_items/'+id);
+    assert.equal(after.maker,'Kim');assert.equal(after.updatedBy.name,'Lijin');
+    assert.deepEqual(after.photos,received.photos);assert.equal(after.status,'Ready');
+});
+test('QC cannot use a future production date while future To Make scheduling remains valid',()=>{
+    assert.throws(()=>validateEmployeeOrder({...request(),status:'QC',makingDate:'2027-01-02'},settings,null,now),/晚於今天/);
+    assert.equal(validateEmployeeOrder({...request(),status:'To Make',makingDate:'2027-01-02'},settings,null,now).status,'To Make');
+});
+test('an account change during employee save preparation prevents the callable write',async()=>{
+    const app=await readFile(new URL('./app.js',import.meta.url),'utf8');
+    const source=app.slice(app.indexOf('async function saveEmployeeForm('),app.indexOf('function allocateGarmentIdsFromCounter('));
+    for(const switchAccount of [false,true]) {
+        const nodes=new Map();
+        const values={'new-item-styleSku':'2ACC013','form-month-input':'Jan 2027','new-item-maker':'Lijin','new-item-color':'White','new-item-size':'F','new-item-quantity':'1','new-item-studio':'JB Studio','new-item-status':'Making','new-item-making-date':'2027-01-01'};
+        const node=id=>{if(!nodes.has(id))nodes.set(id,{value:values[id]||'',disabled:false,textContent:'儲存',files:[]});return nodes.get(id);};
+        let calls=0;const toasts=[];
+        const context={authGeneration:1,signedInUser:{uid:'eunice'},isEmployee:()=>true,document:{getElementById:node},crypto:{randomUUID:()=> 'valid-request-id-001'},window:{closeModal(){},syncNewProductionFields(){}},refreshEmployeeWorkspace:async()=>{},showOperationToast:message=>toasts.push(message)};
+        context.employeeApi=async()=>{
+            if(switchAccount){context.authGeneration++;context.signedInUser={uid:'lijin'};}
+            return {save:async()=>{calls++;return {data:{id:'saved'}};}};
+        };
+        const save=vm.runInNewContext(source+'\nsaveEmployeeForm',context);
+        await save(false,{dataset:{},reset(){}});
+        assert.equal(calls,switchAccount?0:1);
+        assert.equal(node('btn-submit').disabled,false);
+        assert.match(toasts[0],switchAccount?/帳號已變更/:/工單已儲存/);
+    }
 });

@@ -2,6 +2,7 @@ import { initialProductionFields } from './work-order-utils.js';
 import { reconcileNewItemPhotos, resizeItemPhotos, createBlankPhoto } from './inventory-utils.js';
 import { DEFAULT_STYLE_SKUS, assignMissingGarmentIds, normalizeStyleSkuCatalog, normalizeStyleSku } from './sku-utils.js';
 import { assertVersion, nextVersion } from './data-integrity.js';
+import { isArchived } from './archive-utils.js';
 
 export function requireEmployeeActor(auth, profile) {
     if (!auth?.uid || profile?.enabled !== true || typeof profile.name !== 'string' || !profile.name.trim()) throw new Error('此帳號沒有員工權限。');
@@ -9,6 +10,9 @@ export function requireEmployeeActor(auth, profile) {
 }
 const stages = ['Pending', 'To Make', 'Making', 'QC', 'Ready', 'In Studio'];
 const studios = ['JB Studio', 'PNG Studio'];
+export function isReceivedWorkOrder(item) {
+    return Boolean(item && (item.completedAt || ['Ready', 'In Studio'].includes(item.status)));
+}
 const text = (value, max = 120) => {
     if (typeof value !== 'string' || value.length > max) throw new Error('文字格式或長度無效。');
     return value.trim();
@@ -24,7 +28,12 @@ export function validateEmployeeOrder(input, settings, existing = null, now = ne
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new Error('每張工單數量須為 1–100 件。');
     if (!studios.includes(input.originStudio)) throw new Error('入庫地只能選工作室。');
     if (!stages.includes(input.status)) throw new Error('請選擇有效的生產狀態。');
-    const production = initialProductionFields(input.status === 'Making' ? 'Making' : 'To Make', input.makingDate, now);
+    if (isReceivedWorkOrder(existing) && (input.originStudio !== existing.originStudio
+        || quantity !== existing.photos.length || !['Ready', 'In Studio'].includes(input.status))) {
+        throw new Error('已入庫工單的件數、入庫地點與入庫狀態須由管理員修改。');
+    }
+    const actualProduction = input.status === 'Making' || (input.makingDate && ['QC', 'Ready', 'In Studio'].includes(input.status));
+    const production = initialProductionFields(actualProduction ? 'Making' : 'To Make', input.makingDate, now);
     let completedAt = null;
     if (input.completedDate) {
         completedAt = initialProductionFields('Making', input.completedDate, now).makingAt;
@@ -40,7 +49,7 @@ export function validateEmployeeOrder(input, settings, existing = null, now = ne
         status: input.status, makingAt: production.makingAt, completedAt, price: existing?.price ?? String(amount) };
 }
 export function canEmployeeEditOrder(item) {
-    return Boolean(item && !item.archived && stages.includes(item.status) && Array.isArray(item.photos)
+    return Boolean(item && !isArchived(item) && stages.includes(item.status) && Array.isArray(item.photos)
         && item.photos.length > 0 && item.photos.every(photo => photo && typeof photo === 'object'
             && photo.garmentId && photo.status === 'Available' && Array.isArray(photo.locations)
             && photo.locations.length === 1 && studios.includes(photo.locations[0])));
@@ -90,6 +99,9 @@ export async function saveEmployeeOrder(db, actor, input, { serverTimestamp, buc
         const countersDoc = await transaction.get(counterRef);
         const fields = validateEmployeeOrder(input, settings, existing, now);
         if (!Array.isArray(input.photos) || input.photos.length > 100) throw new Error('照片資料格式無效。');
+        if (isReceivedWorkOrder(existing) && input.photos.length !== existing.photos.length) {
+            throw new Error('已入庫工單不能透過新增照片變更庫存件數，請管理員協助。');
+        }
         let photos;
         if (creating) {
             photos = reconcileNewItemPhotos(input.photos.map(photo => ({ ...createBlankPhoto(fields.originStudio), ...validateEmployeePhoto(photo, actor.uid, bucket) })), fields.quantity, fields.originStudio);

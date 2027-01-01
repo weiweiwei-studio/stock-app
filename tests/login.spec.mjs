@@ -15,12 +15,12 @@ test('employees enter their own email and request their own initial password',as
     });
     await page.goto('/index.html');
     await expect(page.locator('#login-email')).toBeEditable();
-    await page.locator('#login-email').fill('elcxing02@gmail.com');
+    await page.locator('#login-email').fill('eunice@example.test');
     await page.getByRole('button',{name:'首次登入／重設密碼',exact:true}).click();
     await expect(page.locator('#login-reset-status')).toContainText('將收到設定密碼郵件');
-    expect(await page.evaluate(()=>window.resetEmail)).toBe('elcxing02@gmail.com');
+    expect(await page.evaluate(()=>window.resetEmail)).toBe('eunice@example.test');
     await page.locator('#login-password').fill('test-only-password');
     await page.locator('#login-button').click();
-    expect(await page.evaluate(()=>window.loginAttempt)).toEqual({email:'elcxing02@gmail.com',password:'test-only-password'});
+    expect(await page.evaluate(()=>window.loginAttempt)).toEqual({email:'eunice@example.test',password:'test-only-password'});
     expect(errors).toEqual([]);
 });

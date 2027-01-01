@@ -275,6 +275,15 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             });
 
             onAuthStateChanged(auth, async (user) => {
+                if (signedInUser && signedInUser.uid !== user?.uid) {
+                    ++authGeneration;
+                    signedInUser = null;
+                    staffProfile = null;
+                    stopListeners();
+                    showAuthScreen();
+                    window.location.reload();
+                    return;
+                }
                 const generation = ++authGeneration;
                 stopListeners();
                 signedInUser = null;
@@ -566,7 +575,11 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         }
 
         async function uploadOptimizedPhoto(file, label = 'photo') {
+            const generation = authGeneration;
+            const uploadUid = signedInUser?.uid;
+            const photoRoot = isEmployee() ? `photos/staff/${uploadUid}` : 'photos';
             const optimized = await optimizeImage(file);
+            if (generation !== authGeneration || uploadUid !== signedInUser?.uid) throw new Error('登入帳號已變更，請重新開啟工單。');
             const uniqueId = typeof crypto.randomUUID === 'function'
                 ? crypto.randomUUID()
                 : `${Date.now()}_${Math.random().toString(36).slice(2)}`;
@@ -575,7 +588,6 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                 contentType: 'image/webp',
                 cacheControl: 'public,max-age=31536000,immutable'
             };
-            const photoRoot = isEmployee() ? `photos/staff/${signedInUser.uid}` : 'photos';
             const fullRef = ref(storage, `${photoRoot}/full/${uniqueId}_${safeLabel}.webp`);
             const thumbnailRef = ref(storage, `${photoRoot}/thumbnails/${uniqueId}_${safeLabel}.webp`);
             const [fullSnapshot, thumbnailSnapshot] = await Promise.all([
@@ -2217,6 +2229,10 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             if (button.disabled) return;
             button.disabled = true;
             const generation = authGeneration;
+            const actorUid = signedInUser?.uid;
+            const assertSession = () => {
+                if (generation !== authGeneration || actorUid !== signedInUser?.uid || !isEmployee()) throw new Error('登入帳號已變更，請重新開啟工單。');
+            };
             const previousText = button.textContent;
             button.textContent = '儲存中…';
             try {
@@ -2230,11 +2246,14 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                 };
                 const uploads = document.getElementById(editing ? 'edit-addPhotos' : 'new-item-photos').files;
                 for (const file of uploads) {
+                    assertSession();
                     const uploaded = await uploadOptimizedPhoto(file, 'work-order');
                     const blank = editing ? data.photos.find(photo => !photo.url) : null;
                     if (blank) Object.assign(blank, uploaded); else data.photos.push(uploaded);
                 }
-                const response = (await (await employeeApi()).save(data)).data;
+                const api = await employeeApi();
+                assertSession();
+                const response = (await api.save(data)).data;
                 if (generation !== authGeneration) return;
                 if (editing) window.closeEditModal(true);
                 else { window.closeModal(true); form.reset(); delete form.dataset.requestId; window.syncNewProductionFields(); }
@@ -2345,6 +2364,11 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             document.getElementById('edit-quantity').value = item.quantity || normalizePhotos(item).length; 
             document.getElementById('edit-price').value = item.price !== undefined ? item.price : ''; 
             document.getElementById('edit-originStudio').value = item.originStudio || 'JB Studio'; 
+            const received = isEmployee() && Boolean(item.completedAt || ['Ready','In Studio'].includes(item.status));
+            ['edit-originStudio','edit-quantity'].forEach(id => { document.getElementById(id).disabled = received; });
+            document.querySelectorAll('#edit-status option').forEach(option => {
+                option.disabled = isEmployee() && (['Sold','Partial Sold'].includes(option.value) || (received && !['Ready','In Studio'].includes(option.value)));
+            });
             document.getElementById('edit-addPhotos').value = ''; 
             document.getElementById('edit-startDate').value = item.makingAt ? malaysiaDate(item.makingAt) : ''; 
             document.getElementById('edit-completedDate').value = formatDateForInput(item.completedAt); 

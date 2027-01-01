@@ -120,12 +120,16 @@ for (const [name, width] of [['Eunice',390],['Lijin',1280]]) {
         await boot(page,name);
         await expect(page.locator('#nav-settings')).toBeHidden();
         await expect(page.locator('#nav-dashboard')).toBeHidden();
+        await expect(page.locator('#mobile-nav-dashboard')).toBeHidden();
         await page.evaluate(()=>window.switchView('settings'));
         await expect(page.locator('#view-settings')).toBeHidden();
         await page.getByRole('button',{name:'編輯 Demon Bonnet 工單',exact:true}).click();
         await expect(page.locator('#edit-order-attribution')).toContainText('Lijin');
         await expect(page.locator('#edit-price')).toBeDisabled();
         await expect(page.locator('#edit-itemName')).toBeDisabled();
+        await expect(page.locator('#edit-originStudio')).toBeDisabled();
+        await expect(page.locator('#edit-quantity')).toBeDisabled();
+        await expect(page.locator('#edit-status option[value="Making"]')).toBeDisabled();
         await expect(page.getByRole('button',{name:'封存工單',exact:false})).toBeHidden();
         await page.locator('#edit-maker').selectOption(name==='Eunice'?'Lijin':'Eunice');
         await page.locator('#edit-status').selectOption('Ready');
