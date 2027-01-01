@@ -6,6 +6,7 @@
     <title>Weiweiwei ERP (v11.18.20 Studio Transfer & Dual State Logic)</title>
     
     <link rel="stylesheet" href="./styles.css">
+    <link rel="stylesheet" href="./workspace.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -130,14 +131,16 @@
     <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
         <section id="view-dashboard" class="space-y-6 animate-fade-in pb-10">
+            <div class="workspace-heading"><div><p class="workspace-eyebrow">WEIWEIWEI / STUDIO WORKSPACE</p><h1>工作室總覽</h1><p>從今天要處理的商品開始。</p></div><div class="workspace-shortcuts"><button type="button" class="workspace-primary" onclick="window.openModal()">＋ 新增工單</button><button type="button" onclick="window.switchView('allocation')">找商品</button><button type="button" onclick="window.openPopupSalesReport()">銷售報表</button></div></div>
+            <div class="workspace-taskbar"><button type="button" onclick="window.applyInventoryPreset('not-online'); window.switchView('allocation')">待上架商品 →</button><button type="button" onclick="window.applyInventoryPreset('Unallocated'); window.switchView('allocation')">檢查無地點商品 →</button><button type="button" onclick="window.openQcWorkspace()">待品檢工單 →</button></div>
             <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
                  <div onclick="window.openListModal('kpi', 'Available')" class="bg-white p-6 rounded-lg shadow-sm border-l-4 border-stone-800 cursor-pointer hover:-translate-y-1 hover:shadow-md transition-all">
-                    <div class="text-stone-500 text-xs font-bold uppercase tracking-wider">目前可售库存</div>
+                    <div class="text-stone-500 text-xs font-bold uppercase tracking-wider">目前可售庫存</div>
                     <div class="mt-2 text-3xl font-bold text-stone-800" id="kpi-available">0</div>
                     <div id="kpi-total-context" class="mt-1 text-[9px] text-stone-400">系统共 0 件（含生产中与已售）</div>
                 </div>
                 <div onclick="window.openListModal('kpi', 'Production')" class="bg-white p-6 rounded-lg shadow-sm border-l-4 border-amber-500 cursor-pointer hover:-translate-y-1 hover:shadow-md transition-all">
-                    <div class="text-amber-600 text-xs font-bold uppercase">生产流程中</div>
+                    <div class="text-amber-600 text-xs font-bold uppercase">生產中</div>
                     <div class="mt-2 text-3xl font-bold text-stone-800" id="kpi-production">0</div>
                     <div class="mt-1 text-[9px] text-stone-400">Pending／To Make／Making／QC</div>
                 </div>
@@ -146,7 +149,7 @@
                     <div class="mt-2 text-3xl font-bold text-stone-800" id="kpi-studio">0</div>
                 </div>
                 <div onclick="window.openListModal('kpi', 'Unallocated')" class="bg-white p-6 rounded-lg shadow-sm border-l-4 border-gray-400 cursor-pointer hover:-translate-y-1 hover:shadow-md transition-all">
-                    <div class="text-gray-500 text-[10px] font-bold uppercase tracking-wide">需要处理：无地点</div>
+                    <div class="text-gray-500 text-[10px] font-bold uppercase tracking-wide">待處理：無地點</div>
                     <div class="mt-2 text-3xl font-bold text-stone-800" id="kpi-unallocated">0</div>
                 </div>
                 <div onclick="window.openListModal('kpi', 'Sold')" class="bg-stone-800 p-6 rounded-lg shadow-md border-l-4 text-white cursor-pointer hover:-translate-y-1 hover:shadow-lg transition-all" style="border-color: #ce3375;">
@@ -158,45 +161,13 @@
             <button type="button" onclick="window.openPopupSalesReport()" class="flex min-h-[72px] w-full flex-col justify-between gap-3 rounded-lg border border-pink-200 bg-pink-50 p-4 text-left shadow-sm transition hover:border-pink-300 hover:shadow-md sm:flex-row sm:items-center">
                 <div>
                     <div class="text-xs font-black uppercase tracking-wider text-pink-700">Sales Reports</div>
-                    <div class="mt-1 text-xs text-stone-500"><span id="popup-sales-dashboard-event">所有销售 · 全部期间</span> · 累计销售总额／点击查看明细与筛选</div>
+                    <div class="mt-1 text-xs text-stone-500"><span id="popup-sales-dashboard-event">所有銷售 · 全部期間</span> · 累計銷售總額／查看明細與篩選</div>
                 </div>
                 <div class="flex flex-wrap items-baseline gap-3 sm:text-right">
                     <span id="popup-sales-dashboard-count" class="text-sm font-bold text-stone-600">0 件</span>
                     <span id="popup-sales-dashboard-total" class="text-xl font-black text-pink-700">—</span>
                 </div>
             </button>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div class="md:col-span-2 bg-white p-5 rounded-lg shadow-sm border border-stone-200">
-                    <h3 class="text-xs font-bold text-stone-500 uppercase tracking-wide mb-3 flex items-center gap-2">
-                        <i data-lucide="bar-chart-2" class="w-4 h-4 text-stone-400"></i> 近六個月 生產與銷售趨勢
-                    </h3>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm text-left">
-                            <thead>
-                                <tr class="border-b border-stone-200 text-stone-400 bg-stone-50">
-                                    <th class="py-2 px-3 font-medium rounded-tl">月份 (Month)</th>
-                                    <th class="py-2 px-3 font-medium">總生產件數 (Produced)</th>
-                                    <th class="py-2 px-3 font-medium">總售出件數 (Sold)</th>
-                                    <th class="py-2 px-3 font-medium rounded-tr">售出率 (Sell-through)</th>
-                                </tr>
-                            </thead>
-                            <tbody id="perf-monthly-tbody" class="divide-y divide-stone-100">
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div class="bg-white p-5 rounded-lg shadow-sm border border-stone-200 flex flex-col">
-                    <h3 class="text-xs font-bold text-stone-500 uppercase tracking-wide mb-4 flex items-center justify-between">
-                        <span class="flex items-center gap-2"><i data-lucide="check-circle" class="w-4 h-4 text-stone-400"></i> 該月每週完工件數</span>
-                        <span id="perf-weekly-month" class="bg-stone-100 border border-stone-200 px-2 py-1 rounded text-[10px] text-stone-600 font-bold tracking-wider">Current</span>
-                    </h3>
-                    <div id="perf-weekly-container" class="space-y-4 flex-grow">
-                    </div>
-                    <p class="text-[9px] text-stone-400 mt-4 border-t border-stone-100 pt-2">* 隨下方日曆選定的月份連動更新</p>
-                </div>
-            </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
                 
@@ -290,6 +261,39 @@
                 </div>
             </div>
             
+            <h2 class="workspace-analysis-title">營運分析與歷史趨勢</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="md:col-span-2 bg-white p-5 rounded-lg shadow-sm border border-stone-200">
+                    <h3 class="text-xs font-bold text-stone-500 uppercase tracking-wide mb-3 flex items-center gap-2">
+                        <i data-lucide="bar-chart-2" class="w-4 h-4 text-stone-400"></i> 近六個月 生產與銷售趨勢
+                    </h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead>
+                                <tr class="border-b border-stone-200 text-stone-400 bg-stone-50">
+                                    <th class="py-2 px-3 font-medium rounded-tl">月份 (Month)</th>
+                                    <th class="py-2 px-3 font-medium">總生產件數 (Produced)</th>
+                                    <th class="py-2 px-3 font-medium">總售出件數 (Sold)</th>
+                                    <th class="py-2 px-3 font-medium rounded-tr">售出率 (Sell-through)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="perf-monthly-tbody" class="divide-y divide-stone-100">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-lg shadow-sm border border-stone-200 flex flex-col">
+                    <h3 class="text-xs font-bold text-stone-500 uppercase tracking-wide mb-4 flex items-center justify-between">
+                        <span class="flex items-center gap-2"><i data-lucide="check-circle" class="w-4 h-4 text-stone-400"></i> 該月每週完工件數</span>
+                        <span id="perf-weekly-month" class="bg-stone-100 border border-stone-200 px-2 py-1 rounded text-[10px] text-stone-600 font-bold tracking-wider">Current</span>
+                    </h3>
+                    <div id="perf-weekly-container" class="space-y-4 flex-grow">
+                    </div>
+                    <p class="text-[9px] text-stone-400 mt-4 border-t border-stone-100 pt-2">* 隨下方日曆選定的月份連動更新</p>
+                </div>
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 border-t border-stone-200 pt-6">
                 <div class="bg-white p-5 rounded-lg shadow-sm border border-stone-200 flex flex-col">
                     <h4 class="text-sm font-bold text-stone-800 mb-1 uppercase flex items-center gap-2">
@@ -363,36 +367,49 @@
 
         <section id="view-allocation" class="space-y-6 hidden animate-fade-in pb-10">
             <div class="bg-white rounded-lg p-6 shadow-sm border-l-4 border-blue-500">
-                <h2 class="text-xl font-bold text-stone-800">庫存與出貨管理</h2>
+                <h2 class="text-xl font-bold text-stone-800">庫存工作區</h2>
                 <p class="text-stone-500 text-sm mt-1">
-                    過濾器將展示商品**現在正躺在哪裡**。即使商品已上線(Online)，若實體仍在 Studio，過濾 Studio 時依然會顯示，並標註 <span class="bg-blue-50 text-blue-700 px-1 py-0.5 rounded text-[10px] font-bold border border-blue-200">🌐 已上線</span>。<br>
-                    你可以直接從下拉選單進行「跨工作室調貨」；若需單品修改照片或定價，請點擊單品圖展開詳細介面。
+                    找商品、查看所在位置，並快速安排調貨或售出。Online 是系統內的上架標記，不會自動同步官網。
                 </p>
             </div>
+            <div class="workspace-toolbar" aria-label="庫存常用篩選">
+                <div class="workspace-shortcuts">
+                    <button type="button" data-inventory-preset="available" onclick="window.applyInventoryPreset('available')">全部可售</button>
+                    <button type="button" data-inventory-preset="not-online" onclick="window.applyInventoryPreset('not-online')">未上架 Online</button>
+                    <button type="button" data-inventory-preset="JB Studio" onclick="window.applyInventoryPreset('JB Studio')">JB Studio</button>
+                    <button type="button" data-inventory-preset="PNG Studio" onclick="window.applyInventoryPreset('PNG Studio')">PNG Studio</button>
+                    <button type="button" data-inventory-preset="Sold" onclick="window.applyInventoryPreset('Sold')">已售出</button>
+                </div>
+                <div class="workspace-view-toggle" aria-label="庫存顯示方式">
+                    <button id="inventory-pieces-button" type="button" aria-pressed="true" onclick="window.setInventoryView('pieces')">單件卡片</button>
+                    <button id="inventory-batches-button" type="button" aria-pressed="false" onclick="window.setInventoryView('batches')">按工單</button>
+                </div>
+            </div>
+            <div id="inventory-filter-chips" class="workspace-chips" aria-label="已套用篩選"></div>
             <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-lg shadow-sm">
                 <div class="w-full">
-                    <label for="allocation-garment-search" class="mb-1 block text-xs font-bold text-stone-600">直接搜索 Garment ID</label>
+                    <label for="allocation-garment-search" class="mb-1 block text-xs font-bold text-stone-600">搜尋商品名稱、Style SKU 或 Garment ID</label>
                     <div class="flex max-w-xl gap-2">
-                        <input id="allocation-garment-search" type="search" autocomplete="off" placeholder="例如 2DRS012-018" oninput="window.handleGarmentSearchInput()" class="min-h-[44px] min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-3 font-mono text-sm uppercase outline-none focus:border-stone-600">
+                        <input id="allocation-garment-search" type="search" autocomplete="off" placeholder="例如 Demon bonnet、2ACC013、2DRS012-018" oninput="window.handleGarmentSearchInput()" class="min-h-[44px] min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-3 font-mono text-sm uppercase outline-none focus:border-stone-600">
                         <button type="button" onclick="window.clearGarmentSearch()" class="min-h-[44px] rounded-md border border-stone-200 bg-stone-50 px-3 text-xs font-bold text-stone-600">清除</button>
                     </div>
                     <p id="allocation-search-status" class="mt-1 min-h-[16px] text-[10px] font-medium text-blue-700" aria-live="polite"></p>
                 </div>
                 <div class="flex flex-wrap items-center gap-4">
                     <div class="flex items-center gap-2">
-                        <span class="text-sm font-medium text-stone-600 flex-shrink-0">當前所在位置:</span>
+                        <span class="text-sm font-medium text-stone-600 flex-shrink-0">實體地點：</span>
                         <select id="alloc-filter-location" onchange="window.resetAllocationPage()" class="bg-stone-50 border border-stone-200 text-sm rounded-md p-1.5 font-bold outline-none cursor-pointer hover:bg-stone-100 transition-colors">
                         </select>
                     </div>
                     <div class="flex items-center gap-2">
-                        <label for="alloc-filter-online" class="text-sm font-medium text-stone-600 flex-shrink-0">Online 上架:</label>
+                        <label for="alloc-filter-online" class="text-sm font-medium text-stone-600 flex-shrink-0">上架標記：</label>
                         <select id="alloc-filter-online" onchange="window.resetAllocationPage()" class="min-h-[44px] bg-stone-50 border border-stone-200 text-sm rounded-md p-1.5">
                             <option value="all">不限上架狀態</option>
                             <option value="not-online">未上架 Online（未售出）</option>
                         </select>
                     </div>
                     <div class="flex items-center gap-2">
-                        <span class="text-sm font-medium text-stone-600 flex-shrink-0">過濾類別:</span>
+                        <span class="text-sm font-medium text-stone-600 flex-shrink-0">類別：</span>
                         <select id="alloc-filter-category" onchange="window.handleCategoryFilterChange('alloc')" class="min-h-[44px] bg-stone-50 border border-stone-200 text-sm rounded-md p-1.5 dynamic-category-select"><option value="all">全部类别</option></select>
                     </div>
                     <div class="flex items-center gap-2">
@@ -413,7 +430,8 @@
                 </div>
             </div>
             <div class="bg-white rounded-lg shadow-sm overflow-hidden border border-stone-200">
-                <div class="overflow-x-auto custom-scrollbar">
+                <div id="inventory-piece-grid" class="workspace-piece-grid"></div>
+                <div id="inventory-batch-table" class="overflow-x-auto custom-scrollbar hidden">
                     <table class="min-w-full text-left text-sm">
                         <thead class="bg-stone-100 text-stone-600 uppercase font-semibold">
                             <tr><th class="px-6 py-3 w-[500px]">單品圖列 (已照 未出貨 > 未售出 > 售出 排序)</th><th class="px-6 py-3">Item Detail</th><th class="px-6 py-3">Category</th></tr>
@@ -454,8 +472,8 @@
                         <button id="popup-event-save" type="button" onclick="window.savePopupEventSettings()" class="min-h-[44px] w-full rounded bg-stone-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">储存 Popup 设定（SGD）</button>
                     </div>
                 </div>
-                <div class="bg-white p-6 rounded-lg shadow-sm">
-                    <h3 class="font-bold text-stone-700 mb-2">Category → Style SKU／商品</h3>
+                <div class="bg-white p-6 rounded-lg shadow-sm workspace-catalog-section">
+                    <h3 class="font-bold text-stone-700 mb-2">商品目錄與預設售價</h3><label for="catalog-search" class="workspace-label">搜尋名稱、SKU 或類別</label><input id="catalog-search" type="search" oninput="window.filterCatalogWorkspace()" class="workspace-catalog-search" placeholder="例如 Bonnet 或 2ACC013"><p id="catalog-save-status" class="workspace-help" role="status" aria-live="polite"></p>
                     <div id="settings-styleSkus-list" class="max-h-40 overflow-y-auto flex flex-wrap gap-1 mb-2"></div>
                     <div class="grid grid-cols-1 gap-2">
                         <select id="new-style-sku-category-input" class="border text-sm rounded px-2 py-1.5 bg-white dynamic-sku-category-select"></select>
@@ -579,7 +597,7 @@
 
     <div id="add-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
-            <h3 class="text-lg font-bold mb-4">新增工單 (Batch)</h3>
+            <h3 class="text-lg font-bold mb-4">新增工單</h3><p class="workspace-help">先選商品，再確認製作資訊與照片。</p>
             <form id="add-item-form" onreset="window.resetNewPriceState()" onsubmit="window.handleAddItem(event)" class="space-y-4">
                 <div class="grid grid-cols-2 gap-4">
                     <input type="text" name="month" id="form-month-input" class="col-span-2 border p-2 rounded text-sm" placeholder="月份 (例: Oct)">
@@ -622,7 +640,7 @@
                         <p class="mt-1 text-[9px] text-stone-400">上傳時自動壓縮並建立列表縮圖</p>
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+                <h4 class="workspace-form-section">製作安排</h4><div class="grid grid-cols-2 gap-4">
                     <div>
                         <label for="new-item-status" class="block text-xs font-medium text-stone-500 mb-1">初始狀態</label>
                         <select id="new-item-status" name="initialStatus" onchange="window.syncNewProductionFields()" class="w-full min-h-[44px] border p-2 rounded text-sm bg-white">
@@ -735,7 +753,7 @@
         </div>
     </div>
 
-    <div id="detail-modal" class="fixed inset-0 bg-black bg-opacity-80 hidden z-[60] flex items-center justify-center p-2 sm:p-4">
+    <div id="detail-modal" role="dialog" aria-modal="true" aria-label="商品詳情" class="fixed inset-0 bg-black bg-opacity-80 hidden z-[60] flex items-center justify-center p-2 sm:p-4">
         <div id="detail-modal-panel" class="flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-y-auto overscroll-contain rounded-lg bg-white shadow-2xl md:max-h-[90vh] md:flex-row md:overflow-hidden">
             <div class="relative flex w-full flex-shrink-0 items-center justify-center bg-stone-100 p-2 sm:p-4 md:w-1/2">
                 <img id="detail-img" src="" class="max-h-[32dvh] max-w-full rounded border border-black/5 object-contain shadow-sm sm:max-h-[300px] md:max-h-full">
@@ -749,7 +767,7 @@
                         <p class="text-sm font-bold text-stone-700 mt-1" id="detail-price-display">Price: -</p>
                         <p class="hidden mt-1 text-[10px] text-stone-500" id="detail-sale-meta"></p>
                     </div>
-                    <button onclick="window.closeDetailModal()" class="text-stone-400 hover:text-stone-800 text-2xl transition">&times;</button>
+                    <button aria-label="關閉商品詳情" onclick="window.closeDetailModal()" class="text-stone-400 hover:text-stone-800 text-2xl transition">&times;</button>
                 </div>
 
                 <div class="space-y-4 overflow-visible pr-2 custom-scrollbar md:min-h-0 md:flex-grow md:overflow-y-auto">
@@ -860,7 +878,7 @@
         <div class="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg bg-white shadow-2xl">
             <div class="flex items-start justify-between gap-3 border-b border-stone-200 p-4">
                 <div>
-                    <h3 id="popup-report-title" class="text-lg font-black text-stone-800">所有销售 Sales Report</h3>
+                    <h3 id="popup-report-title" class="text-lg font-black text-stone-800">所有銷售 Sales Report</h3>
                     <p id="popup-report-event-meta" class="mt-1 text-xs text-stone-500">全品牌销售 · 币别分开统计</p>
                 </div>
                 <button type="button" aria-label="关闭销售报告" onclick="window.closePopupSalesReport()" class="min-h-[44px] min-w-[44px] text-2xl leading-none text-stone-400 hover:text-stone-800">&times;</button>
@@ -869,7 +887,7 @@
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <label class="text-xs font-bold text-stone-600">报告范围
                         <select id="sales-report-scope" onchange="window.handleSalesReportScopeChange()" class="mt-1 min-h-[44px] w-full rounded border border-stone-300 bg-white px-2 font-normal">
-                            <option value="all" selected>所有销售</option>
+                            <option value="all" selected>所有銷售</option>
                             <option value="popup">所有 Popup 活动</option>
                             <option value="event">指定 Popup 活动</option>
                         </select>
