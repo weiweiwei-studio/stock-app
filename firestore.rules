@@ -16,6 +16,11 @@ service cloud.firestore {
         );
     }
 
+    // OAuth refresh tokens and connection nonces are server-only.
+    match /_private_integrations/{document} {
+      allow read, write: if false;
+    }
+
     match /staff_accounts/{uid} {
       allow get: if isAdmin() || (request.auth != null && request.auth.uid == uid);
       allow list, create, update, delete: if isAdmin();

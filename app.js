@@ -1,3 +1,5 @@
+import { installStudioCalendar } from './studio-calendar-ui.js';
+import { plannedCompletion } from './studio-calendar-utils.js';
 import { matchesProductionSearch } from './production-view-utils.js';
 import { computeHomeSummary } from './home-summary-utils.js';
 import { installProductionUI } from './production-ui.js';
@@ -52,7 +54,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         function employeeApi() {
             employeeApiPromise ||= import('https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js').then(({ getFunctions, httpsCallable }) => {
                 const service = getFunctions(app, 'asia-southeast1');
-                return { workspace: httpsCallable(service, 'employeeWorkspace'), save: httpsCallable(service, 'employeeSaveWorkOrder') };
+                return { workspace: httpsCallable(service, 'employeeWorkspace'), save: httpsCallable(service, 'employeeSaveWorkOrder'), calendar: httpsCallable(service, 'studioCalendar') };
             }).catch(error => { employeeApiPromise = null; throw error; });
             return employeeApiPromise;
         }
@@ -391,6 +393,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
         }
 
         function stopListeners() {
+            window.resetStudioCalendar?.();
             if (employeeRefreshTimer) clearInterval(employeeRefreshTimer);
             employeeRefreshTimer = null;
             employeeRefreshPending = null;
@@ -652,6 +655,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
 
         function updateDashboard() {
             renderHomeSummary();
+            window.renderStudioCalendar?.();
             const stats = computeDashboardStats(db, normalizePhotos, getCleanCategory, appSettings.locations);
             document.getElementById('kpi-available').textContent = stats.available;
             document.getElementById('kpi-total-context').textContent = `系统共 ${stats.total} 件（含生产中与已售）`;
@@ -2274,10 +2278,10 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                 const value = id => document.getElementById(id).value;
                 const item = editing ? db.find(item => item.id === value('edit-id')) : null;
                 const data = editing ? {
-                    id: item.id, expectedVersion: editBaseVersion, styleSku: item.styleSku, month: value('edit-month'), maker: value('edit-maker'), color: item.color || '', size: item.size || 'F', quantity: Number(value('edit-quantity')), originStudio: value('edit-originStudio'), status: value('edit-status'), makingDate: value('edit-startDate'), completedDate: value('edit-completedDate'),
+                    id: item.id, expectedVersion: editBaseVersion, styleSku: item.styleSku, month: value('edit-month'), maker: value('edit-maker'), color: item.color || '', size: item.size || 'F', quantity: Number(value('edit-quantity')), originStudio: value('edit-originStudio'), status: value('edit-status'), makingDate: value('edit-startDate'), plannedDueDate: value('edit-plannedDueDate'), completedDate: value('edit-completedDate'),
                     photos: window.tempEditPhotos.map(photo => ({ url: photo.url || '', thumbnailUrl: photo.thumbnailUrl || '' }))
                 } : {
-                    requestId: form.dataset.requestId ||= crypto.randomUUID(), styleSku: value('new-item-styleSku'), month: value('form-month-input'), maker: value('new-item-maker'), color: value('new-item-color'), size: value('new-item-size'), quantity: Number(value('new-item-quantity')), originStudio: value('new-item-studio'), status: value('new-item-status'), makingDate: value('new-item-making-date'), completedDate: '', photos: []
+                    requestId: form.dataset.requestId ||= crypto.randomUUID(), styleSku: value('new-item-styleSku'), month: value('form-month-input'), maker: value('new-item-maker'), color: value('new-item-color'), size: value('new-item-size'), quantity: Number(value('new-item-quantity')), originStudio: value('new-item-studio'), status: value('new-item-status'), makingDate: value('new-item-making-date'), plannedDueDate: value('new-item-due-date'), completedDate: '', photos: []
                 };
                 const uploads = document.getElementById(editing ? 'edit-addPhotos' : 'new-item-photos').files;
                 for (const file of uploads) {
@@ -2323,7 +2327,8 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
             btn.disabled = true; 
             try { 
                 const form = new FormData(e.target);
-                const production = initialProductionFields(form.get('initialStatus'), form.get('makingDate')); 
+                const production = initialProductionFields(form.get('initialStatus'), form.get('makingDate'));
+                const plannedDueDate = plannedCompletion(form.get('plannedDueDate'), production.makingAt); 
                 const originStudio = form.get('originStudio');
                 const fileInput = document.querySelector('input[name="initialPhotos"]'); 
                 let photoObjs = []; 
@@ -2361,6 +2366,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                         cost: 0,
                         price: form.get('price'),
                         ...production,
+                        plannedDueDate,
                         photos: allocation.photos,
                         _version: 1,
                         updatedAt: serverTimestamp(),
@@ -2405,7 +2411,8 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                 option.disabled = isEmployee() && (['Sold','Partial Sold'].includes(option.value) || (received && !['Ready','In Studio'].includes(option.value)));
             });
             document.getElementById('edit-addPhotos').value = ''; 
-            document.getElementById('edit-startDate').value = item.makingAt ? malaysiaDate(item.makingAt) : ''; 
+            document.getElementById('edit-startDate').value = item.makingAt ? malaysiaDate(item.makingAt) : '';
+            document.getElementById('edit-plannedDueDate').value = item.plannedDueDate || ''; 
             document.getElementById('edit-completedDate').value = formatDateForInput(item.completedAt); 
             
             window.tempEditPhotos = JSON.parse(JSON.stringify(normalizePhotos(item)));
@@ -2477,6 +2484,7 @@ import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
                 if (requestedStyleSku) data.styleSku = requestedStyleSku;
                 
                 data.makingAt = sDateVal ? new Date(`${sDateVal}T00:00:00+08:00`) : null;
+                data.plannedDueDate = plannedCompletion(document.getElementById('edit-plannedDueDate').value, data.makingAt);
                 data.completedAt = cDateVal ? new Date(cDateVal.replace(/-/g, '/')) : null;
                 
                 let existingPhotos = [...window.tempEditPhotos]; 
@@ -3775,3 +3783,13 @@ window.closeImageViewer = function() {
         installWorkspaceUI({ getItems: () => db, getSettings: () => appSettings, normalizePhotos, getCatalogContext, categoryLabel, getPage: () => allocationPage, setPage: value => { allocationPage = value; }, updatePaginationControls, escapeHtml, inlineString, safeImageUrl, formatSoldMoney });
 
 installProductionUI({ escapeHtml, inlineString, safeImageUrl, normalizePhotos, malaysiaDate, getItems: () => db });
+
+installStudioCalendar({getItems:()=>db,isAdmin:()=>window.canManageInventory(),escapeHtml,inlineString,call:async data=>{
+    const generation=authGeneration;
+    if(!window.canManageInventory())throw new Error('行事曆目前僅限管理員。');
+    const api=await employeeApi();
+    if(generation!==authGeneration || !window.canManageInventory())throw new Error('登入帳號已變更。');
+    const result=(await api.calendar(data)).data;
+    if(generation!==authGeneration || !window.canManageInventory())throw new Error('登入帳號已變更。');
+    return result;
+}});

@@ -19,6 +19,12 @@ await env.withSecurityRulesDisabled(async context=>{
  await setDoc(doc(db,'settings/config'),{skuPrices:{'2ACC013':239}});
  await setDoc(doc(db,'stock_items/existing/work_order_revisions/1'),{actor:{uid:'admin'},version:1});
 });
+test('OAuth connection data is denied to every browser role, including admin',async()=>{
+ for(const context of [admin,staff,other,env.unauthenticatedContext()]) {
+  await assertFails(getDoc(doc(context.firestore(),'_private_integrations/google_calendar')));
+  await assertFails(setDoc(doc(context.firestore(),'_private_integrations/google_calendar'),{refreshToken:'test-only'}));
+ }
+});
 test('staff can read own role but cannot grant or modify roles',async()=>{
  await assertSucceeds(getDoc(doc(staff.firestore(),'staff_accounts/eunice')));
  for(const operation of [()=>setDoc(doc(staff.firestore(),'staff_accounts/eunice'),{enabled:true,name:'Admin'}),()=>getDoc(doc(staff.firestore(),'staff_accounts/disabled')),()=>setDoc(doc(other.firestore(),'staff_accounts/unknown'),{enabled:true,name:'Unknown'})])await assertFails(operation());
