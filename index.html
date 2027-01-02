@@ -188,9 +188,18 @@
                 </div>
             </button>
 
+            <section id="studio-calendar" class="studio-calendar" aria-labelledby="studio-calendar-title">
+                <div class="workspace-heading"><div><p class="workspace-eyebrow">STUDIO CALENDAR</p><h2 id="studio-calendar-title">工作室行事曆</h2><p>活動、請假與工單安排 · 馬來西亞時間</p></div><div class="planner-month-controls"><button type="button" aria-label="行事曆上個月" onclick="window.changeStudioMonth(-1)">‹</button><strong id="studio-calendar-month"></strong><button type="button" aria-label="行事曆下個月" onclick="window.changeStudioMonth(1)">›</button><button type="button" onclick="window.studioCalendarToday()">今天</button></div></div>
+                <div class="planner-toolbar"><label>顯示<select id="studio-calendar-filter" onchange="window.filterStudioCalendar()"><option value="all">全部安排</option><option value="google">Google 活動</option><option value="work">工單安排</option></select></label><label>製作人<select id="studio-calendar-maker" onchange="window.filterStudioCalendar()"><option value="all">全部製作人</option></select></label><span class="planner-legend-google">● 活動／請假／假日</span><span class="planner-legend-work">● 工單安排</span><button id="studio-calendar-refresh" type="button" onclick="window.refreshStudioCalendar()">更新活動</button></div>
+                <p id="studio-calendar-status" class="workspace-help" role="status" aria-live="polite">正在確認 Google 連結…</p>
+                <div class="planner-layout"><div><div class="planner-weekdays" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div id="studio-calendar-grid"></div></div><aside class="planner-day-panel" aria-labelledby="studio-calendar-day-label"><h3 id="studio-calendar-day-label"></h3><div id="studio-calendar-day-list"></div></aside></div>
+                <details id="studio-calendar-unscheduled" class="planner-unscheduled"></details>
+                <details class="planner-connection"><summary>Google Calendar 連結與來源</summary><p id="studio-calendar-sources" class="workspace-help"></p><p class="workspace-help">以唯讀方式查看所選日曆，活動仍在 Google Calendar 修改。目前僅管理員可見。</p><div class="workspace-shortcuts"><button id="studio-calendar-connect" type="button" onclick="window.connectStudioCalendar()">連結 Google 行事曆</button><button id="studio-calendar-manage" type="button" hidden onclick="window.manageStudioCalendars()">選擇日曆</button><button id="studio-calendar-disconnect" type="button" hidden onclick="window.disconnectStudioCalendar()">解除連結</button></div><div id="studio-calendar-options" class="planner-calendar-options"></div><button id="studio-calendar-select" type="button" hidden onclick="window.saveStudioCalendars()">儲存日曆來源</button></details>
+            </section>
+
             <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
                 
-                <div class="bg-white p-6 rounded-lg shadow-sm md:col-span-2 flex flex-col relative h-auto">
+                <details class="planner-legacy md:col-span-2"><summary>製作與實際完工統計</summary>                <div class="bg-white p-6 rounded-lg shadow-sm md:col-span-2 flex flex-col relative h-auto">
                     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
                         <div class="flex bg-stone-100 p-1 rounded-lg">
                             <button onclick="window.setCalendarMode('production')" id="btn-mode-production" class="px-3 py-1.5 text-xs font-bold rounded-md shadow bg-white text-stone-800 transition-all flex items-center gap-1">
@@ -247,6 +256,7 @@
                     </div>
                 </div>
 
+                </details>
                 <div class="space-y-6">
                     <div class="bg-white p-4 rounded-lg shadow-sm">
                         <h3 class="font-bold text-stone-700 mb-3 text-xs uppercase tracking-wide border-b border-stone-100 pb-2">庫存與出貨狀態 (點擊看清單)</h3>
@@ -648,6 +658,7 @@
                     <div class="production-form-field"><label for="new-item-maker">製作人</label><select name="maker" id="new-item-maker" class="dynamic-maker-select"></select></div>
                     <div class="production-form-field"><label for="new-item-status">初始狀態</label><select id="new-item-status" name="initialStatus" onchange="window.syncNewProductionFields()"><option value="To Make">To Make · 待製作</option><option value="Making">Making · 製作中</option></select></div>
                     <div class="production-form-field"><label for="new-item-making-date">開始製作日</label><input id="new-item-making-date" name="makingDate" type="date" aria-describedby="new-item-production-help"></div>
+                    <div class="production-form-field"><label for="new-item-due-date">預計完成日（選填）</label><input id="new-item-due-date" name="plannedDueDate" type="date"></div>
                     <div class="production-form-field"><label for="new-item-studio">生產 / 入庫地</label><select name="originStudio" id="new-item-studio"><option value="JB Studio">JB Studio</option><option value="PNG Studio">PNG Studio</option></select></div>
                 </div><p id="new-item-production-help" class="workspace-help">待製作可選填未來排程；製作中需填實際開始日（馬來西亞日期）。工單月份獨立保留，不會隨日期自動變更。</p></fieldset>
                 <fieldset><legend>3 · 單品照片</legend><div class="production-form-field"><label for="new-item-photos">上傳照片（可多選）</label><input id="new-item-photos" type="file" name="initialPhotos" accept="image/*" multiple></div><p class="workspace-help">可先建工單、稍後補照片；上傳時會自動壓縮並建立縮圖。</p></fieldset>
@@ -722,11 +733,12 @@
                         <input type="date" id="edit-startDate" class="w-full border p-2 rounded text-xs text-stone-600">
                     </div>
                     <div>
-                        <label class="text-xs text-stone-700 font-bold" for="edit-completedDate">完成日</label>
+                        <label class="text-xs text-stone-700 font-bold" for="edit-completedDate">實際完成日</label>
                         <input type="date" id="edit-completedDate" class="w-full border p-2 rounded text-xs text-stone-600">
                     </div>
                 </div>
                 
+                <div><label for="edit-plannedDueDate" class="workspace-label">預計完成日（選填，與實際完成日分開）</label><input type="date" id="edit-plannedDueDate" class="w-full border p-2 rounded text-sm"></div>
                 <div class="pt-2 border-t border-stone-100">
                     <label class="text-xs text-stone-700 font-bold block mb-2">已上傳照片 (點擊垃圾桶可移除)</label>
                     <div id="edit-existing-photos" class="flex flex-wrap gap-2 mb-2 min-h-[40px] p-2 bg-stone-50 rounded border border-dashed border-stone-200">

@@ -4,7 +4,16 @@ async function boot(page, employeeName = null) {
     const modules = {
         'firebase-app.js': 'export const initializeApp=()=>({});',
         'firebase-auth.js': `export const getAuth=()=>({}); export const signOut=async()=>{}; export const signInWithEmailAndPassword=async()=>{}; export const sendPasswordResetEmail=async()=>{}; export const onAuthStateChanged=(_,callback)=>queueMicrotask(()=>callback({email:${JSON.stringify(employeeName ? 'staff@example.test' : 'heyweiweiweimy@gmail.com')},uid:'test-user'}));`,
-        'firebase-functions.js': `export const getFunctions=()=>({});export const httpsCallable=(_,name)=>async data=>{if(name==='employeeWorkspace')return {data:${JSON.stringify({settings:{makers:['Eunice','Lijin','Kim'],locations:['JB Studio','PNG Studio','Online'],skuPrices:{'2ACC013':239},styleSkus:[{sku:'2ACC013',name:'Demon Bonnet',category:'ACCESSORY'}]},items:[{id:'employee-order',itemName:'Demon Bonnet',styleSku:'2ACC013',category:'ACCESSORY',status:'Ready',maker:'Lijin',month:'Jan 2027',quantity:1,price:'239',_version:1,employeeEditable:true,createdBy:{uid:'other',name:'Lijin'},updatedBy:{uid:'other',name:'Lijin'},photos:[{garmentId:'2ACC013-004',url:'',thumbnailUrl:'',status:'Available',locations:['PNG Studio']}]}],cursor:null})}};window.employeeSaves||=[];window.employeeSaves.push(data);return {data:{id:'employee-order'}};};`,
+        'firebase-functions.js': `export const getFunctions=()=>({});export const httpsCallable=(_,name)=>async data=>{if(name==='studioCalendar') {
+            window.calendarCalls||=[];window.calendarCalls.push(data);
+            if(data.action==='status')return {data:{configured:window.calendarConfigured!==false,connected:window.calendarConfigured!==false,calendars:[{id:'work',summary:'Studio'},{id:'leave',summary:'Leave'},{id:'holiday',summary:'Holidays in Malaysia'}]}};
+            if(data.action==='events') {
+                if(window.calendarFail)throw Error('Google 暫時無法連線');
+                const events=[{id:'popup',source:'google',title:'Studio Popup',start:'2027-01-30',last:'2027-02-02',allDay:true,time:'',calendarName:'Studio',location:'KL',link:'https://calendar.google.com/calendar/event?eid=test'},{id:'meeting-1',source:'google',title:'Team meeting',start:'2027-01-15',last:'2027-01-15',time:'14:00',allDay:false,calendarName:'Studio'},{id:'meeting-2',source:'google',title:'Team meeting',start:'2027-01-22',last:'2027-01-22',time:'14:00',allDay:false,calendarName:'Studio'},{id:'leave',source:'google',title:'Leave day',start:'2027-01-15',last:'2027-01-15',time:'',allDay:true,calendarName:'Leave'}];
+                return {data:{month:data.month,events:events.filter(event=>event.start.slice(0,7)<=data.month && event.last.slice(0,7)>=data.month),calendars:[{id:'work',summary:'Studio'},{id:'leave',summary:'Leave'},{id:'holiday',summary:'Holidays in Malaysia'}],fetchedAt:Date.now()}};
+            }
+            return {data:{}};
+        }if(name==='employeeWorkspace')return {data:${JSON.stringify({settings:{makers:['Eunice','Lijin','Kim'],locations:['JB Studio','PNG Studio','Online'],skuPrices:{'2ACC013':239},styleSkus:[{sku:'2ACC013',name:'Demon Bonnet',category:'ACCESSORY'}]},items:[{id:'employee-order',itemName:'Demon Bonnet',styleSku:'2ACC013',category:'ACCESSORY',status:'Ready',maker:'Lijin',month:'Jan 2027',quantity:1,price:'239',_version:1,employeeEditable:true,createdBy:{uid:'other',name:'Lijin'},updatedBy:{uid:'other',name:'Lijin'},photos:[{garmentId:'2ACC013-004',url:'',thumbnailUrl:'',status:'Available',locations:['PNG Studio']}]}],cursor:null})}};window.employeeSaves||=[];window.employeeSaves.push(data);return {data:{id:'employee-order'}};};`,
         'firebase-storage.js': 'export const getStorage=()=>({}); export const ref=()=>({}); export const uploadBytes=async()=>{throw Error("Test must not upload")}; export const getDownloadURL=async()=>"";',
         'firebase-firestore.js': `
             export const getFirestore=()=>({}); export const collection=(_, ...path)=>({path:path.join('/')}); export const doc=(_, ...path)=>({path:path.join('/')});
@@ -13,7 +22,7 @@ async function boot(page, employeeName = null) {
             export const getDoc=async target=>({exists:()=>true,data:()=>target.path?.startsWith('staff_accounts/')?${JSON.stringify({name:employeeName,enabled:true})}:settings});
             export const onSnapshot=(target,callback)=>{if(target.path==='settings/config')window.emitSettings=patch=>{Object.assign(settings,patch);callback({exists:()=>true,data:()=>settings})};queueMicrotask(()=>{
                 if(target.path==='settings/config') callback({exists:()=>true,data:()=>settings});
-                else callback({docChanges:()=>[{type:'added',doc:{id:'batch-a',data:()=>({status:'Partial Sold',itemName:'Demon Bonnet',styleSku:'2ACC013',category:'ACCESSORY',month:'Jan',maker:'Kim',price:239,quantity:3,_version:1,createdAt:'2026-12-31T16:05:00Z',completedAt:'2027-01-03T16:00:00Z',photos:[
+                else callback({docChanges:()=>[{type:'added',doc:{id:'batch-a',data:()=>({status:'Partial Sold',itemName:'Demon Bonnet',styleSku:'2ACC013',category:'ACCESSORY',month:'Jan',maker:'Kim',price:239,quantity:3,_version:1,makingAt:'2027-01-01',createdAt:'2026-12-31T16:05:00Z',completedAt:'2027-01-03T16:00:00Z',photos:[
                     {status:'Sold',garmentId:'2ACC013-001',locations:['JB Studio'],soldPrice:139,soldAt:'2027-01-02T04:00:00Z'},
                     {status:'Available',garmentId:'2ACC013-002',locations:['PNG Studio','Online']},
                     {status:'Available',garmentId:'2ACC013-003',locations:['JB Studio']}
@@ -274,3 +283,45 @@ for (const width of [390, 768, 1280]) {
         await expect(page.locator(prefix+'production')).toHaveAttribute('aria-current','page');
     }
  });
+
+for(const width of [390,1280]) {
+ test(`studio month combines events and orders with a complete daily list at ${width}px`,async({page})=>{
+    await page.clock.setFixedTime(new Date('2027-01-15T12:00:00+08:00'));
+    await page.setViewportSize({width,height:900});await boot(page);
+    await expect(page.locator('#studio-calendar-status')).toContainText('活動已更新');
+    await expect(page.locator('#studio-calendar-month')).toHaveText('2027 年 01 月');
+    await expect(page.locator('#studio-calendar-day-list')).toContainText('Team meeting');
+    await expect(page.locator('#studio-calendar-day-list')).toContainText('Leave day');
+    await page.locator('#studio-calendar-filter').selectOption('work');
+    await expect(page.locator('#studio-calendar-day-list')).not.toContainText('Team meeting');
+    await page.evaluate(()=>window.selectStudioDay('2027-01-01'));
+    await expect(page.locator('#studio-calendar-day-list')).toContainText('Demon Bonnet');
+    await page.locator('#studio-calendar-maker').selectOption('Kim');
+    await page.locator('#studio-calendar-filter').selectOption('all');
+    await page.getByRole('button',{name:'行事曆下個月',exact:true}).click();
+    await expect(page.locator('#studio-calendar-month')).toHaveText('2027 年 02 月');
+    await expect(page.locator('#studio-calendar-status')).toContainText('活動已更新');
+    await expect(page.locator('#studio-calendar-day-list')).toContainText('Studio Popup');
+    await expect(page.locator('.planner-span').first()).toHaveText('Studio Popup');
+    await page.getByRole('button',{name:'今天',exact:true}).click();
+    await expect(page.locator('#studio-calendar-month')).toHaveText('2027 年 01 月');
+    await expect(page.locator('#studio-calendar-status')).toContainText('活動已更新');
+    await page.evaluate(()=>{window.calendarFail=true;});
+    await page.locator('#studio-calendar-refresh').click();
+    await expect(page.locator('#studio-calendar-status')).toContainText('Google 暫時無法連線');
+    await expect(page.locator('#studio-calendar-day-list')).not.toContainText('Team meeting');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth)).toBe(false);
+ });
+}
+
+test('work calendar remains usable when Google setup is not configured',async({page})=>{
+    await page.addInitScript(()=>{window.calendarConfigured=false;});
+    await page.clock.setFixedTime(new Date('2027-01-15T12:00:00+08:00'));
+    await boot(page);
+    await expect(page.locator('#studio-calendar-status')).toContainText('尚未完成設定');
+    await page.locator('.planner-connection > summary').click();
+    await expect(page.locator('#studio-calendar-connect')).toBeDisabled();
+    await page.evaluate(()=>window.selectStudioDay('2027-01-01'));
+    await expect(page.locator('#studio-calendar-day-list')).toContainText('Demon Bonnet');
+    expect(await page.evaluate(()=>window.calendarCalls.some(call=>call.action==='events'))).toBe(false);
+});

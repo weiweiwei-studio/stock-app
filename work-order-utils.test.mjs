@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { initialProductionFields, malaysiaDate } from './work-order-utils.js';
+import { plannedCompletion } from './studio-calendar-utils.js';
 
 const now = new Date('2026-11-05T02:00:00Z');
 test('initial production status validates actual and scheduled dates', () => {
@@ -32,7 +33,7 @@ test('new work orders atomically save production fields and reset the next form'
     const context = {
         window: {}, document: { getElementById: id => nodes.get(id), querySelector: () => ({ files: [] }) },
         FormData: class { get(key) { return values.get(key) ?? ''; } },
-        initialProductionFields, malaysiaDate, isEmployee: () => false, workOrderActor: () => ({uid:'admin',name:'管理員'}), recordWorkOrderRevision: (...args) => revisions.push(args),
+        initialProductionFields, malaysiaDate, plannedCompletion, isEmployee: () => false, workOrderActor: () => ({uid:'admin',name:'管理員'}), recordWorkOrderRevision: (...args) => revisions.push(args),
         reconcileNewItemPhotos: () => [{ status: 'Available' }],
         normalizeStyleSku: value => value, normalizeStyleSkuCatalog: value => value,
         appSettings: { styleSkus: [{ sku: '2BTM005', category: 'BOTTOM' }] },

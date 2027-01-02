@@ -133,3 +133,10 @@ test('an account change during employee save preparation prevents the callable w
         assert.match(toasts[0],switchAccount?/帳號已變更/:/工單已儲存/);
     }
 });
+
+test('planned completion is validated separately and leaves actual completion unchanged',()=>{
+ const data=validateEmployeeOrder({...request(),plannedDueDate:'2027-01-10'},settings,null,now);
+ assert.equal(data.plannedDueDate,'2027-01-10');assert.equal(data.completedAt,null);
+ assert.throws(()=>validateEmployeeOrder({...request(),plannedDueDate:'2026-12-31'},settings,null,now));
+ assert.throws(()=>validateEmployeeOrder({...request(),plannedDueDate:'2027-02-30'},settings,null,now));
+});

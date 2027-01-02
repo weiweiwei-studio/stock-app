@@ -1,3 +1,4 @@
+import { plannedCompletion } from './studio-calendar-utils.js';
 import { initialProductionFields } from './work-order-utils.js';
 import { reconcileNewItemPhotos, resizeItemPhotos, createBlankPhoto } from './inventory-utils.js';
 import { DEFAULT_STYLE_SKUS, assignMissingGarmentIds, normalizeStyleSkuCatalog, normalizeStyleSku } from './sku-utils.js';
@@ -18,7 +19,7 @@ const text = (value, max = 120) => {
     return value.trim();
 };
 export function validateEmployeeOrder(input, settings, existing = null, now = new Date()) {
-    const allowed = ['id', 'expectedVersion', 'requestId', 'styleSku', 'month', 'maker', 'color', 'size', 'quantity', 'originStudio', 'status', 'makingDate', 'completedDate', 'photos'];
+    const allowed = ['id', 'expectedVersion', 'requestId', 'styleSku', 'month', 'maker', 'color', 'size', 'quantity', 'originStudio', 'status', 'makingDate', 'completedDate', 'plannedDueDate', 'photos'];
     if (!input || typeof input !== 'object' || Object.keys(input).some(key => !allowed.includes(key))) throw new Error('包含不可修改的工單欄位。');
     const sku = normalizeStyleSku(input.styleSku);
     const entry = normalizeStyleSkuCatalog([...(settings.styleSkus || []), ...DEFAULT_STYLE_SKUS]).find(entry => entry.sku === sku);
@@ -46,7 +47,7 @@ export function validateEmployeeOrder(input, settings, existing = null, now = ne
     if (!existing && (amount === '' || amount == null || !Number.isFinite(Number(amount)) || Number(amount) < 0)) throw new Error('此 SKU 尚未設定預設售價，請管理員先設定。');
     return { styleSku: sku, category: entry.category, itemName: entry.name || sku, month: text(input.month, 40), maker,
         color: text(input.color || '', 80), size: text(input.size || 'F', 40), quantity, originStudio: input.originStudio,
-        status: input.status, makingAt: production.makingAt, completedAt, price: existing?.price ?? String(amount) };
+        status: input.status, makingAt: production.makingAt, completedAt, plannedDueDate: plannedCompletion(input.plannedDueDate ?? existing?.plannedDueDate ?? '', production.makingAt), price: existing?.price ?? String(amount) };
 }
 export function canEmployeeEditOrder(item) {
     return Boolean(item && !isArchived(item) && stages.includes(item.status) && Array.isArray(item.photos)
@@ -67,7 +68,7 @@ export function validateEmployeePhoto(photo, uid, bucket) {
     return { url: photo?.url || '', thumbnailUrl: photo?.thumbnailUrl || '' };
 }
 export function publicEmployeeItem(id, item) {
-    const keys = ['itemName','styleSku','category','month','maker','color','size','originStudio','quantity','status','price','makingAt','completedAt','createdAt','updatedAt','workOrderUpdatedAt','createdBy','updatedBy','_version'];
+    const keys = ['itemName','styleSku','category','month','maker','color','size','originStudio','quantity','status','price','makingAt','completedAt','plannedDueDate','createdAt','updatedAt','workOrderUpdatedAt','createdBy','updatedBy','_version'];
     const result = Object.fromEntries(keys.filter(key => item[key] !== undefined).map(key => [key, item[key]]));
     result.id = id;
     const raw = Array.isArray(item.photos) ? item.photos : item.photo ? [item.photo] : [];
