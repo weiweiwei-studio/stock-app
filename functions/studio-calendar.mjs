@@ -36,7 +36,7 @@ export async function handleStudioCalendar(request,{db,config,requestJSON=jsonRe
     const pending=db.collection('_private_integrations').doc(`calendar_pending_${request.auth.uid}`);
     const token = values => requestJSON('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:config.clientId,client_secret:config.clientSecret,...values})});
     const saved=(await ref.get()).data() || {};
-    if (data.action === 'status') return {clientId:config.clientId,connected:Boolean(saved.refreshToken),calendars:saved.calendars || []};
+    if (data.action === 'status') return {configured:true,clientId:config.clientId,connected:Boolean(saved.refreshToken),calendars:saved.calendars || []};
     if (data.action === 'begin') {
         const state=randomUUID();
         await pending.set({state,expiresAt:Date.now()+600000});
@@ -116,8 +116,12 @@ export async function handleStudioCalendar(request,{db,config,requestJSON=jsonRe
 }
 export const studioCalendar = onCall({region:'asia-southeast1',maxInstances:3,timeoutSeconds:60,cors:[origin],secrets:[oauth]},async request=>{
     requireCalendarAdmin(request.auth);
+    if(request.rawRequest.headers.origin!==origin)throw new HttpsError('permission-denied','來源無效。');
     let config;
     try { config=JSON.parse(oauth.value()); if(!config.clientId || !config.clientSecret) throw Error(); }
-    catch { throw new HttpsError('failed-precondition','Google Calendar 尚未完成連結設定。'); }
+    catch {
+        if(request.data?.action==='status')return {configured:false,connected:false,calendars:[]};
+        throw new HttpsError('failed-precondition','Google Calendar 尚未完成連結設定。');
+    }
     return handleStudioCalendar(request,{db:getFirestore(),config});
 });

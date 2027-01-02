@@ -56,3 +56,14 @@ test('disconnect cancels a pending token exchange so the link cannot reappear',a
  await handleStudioCalendar(request({action:'disconnect'}),{db,config,requestJSON});finish();
  await assert.rejects(()=>connecting,{code:'aborted'});assert.equal(db.records.has(link),false);
 });
+
+test('unconfigured calendar returns an explicit disabled state without requesting Google access',async()=>{
+ const {studioCalendar}=await import('./functions/studio-calendar.mjs');
+ const previous=process.env.GOOGLE_CALENDAR_OAUTH;
+ process.env.GOOGLE_CALENDAR_OAUTH=JSON.stringify({clientId:'',clientSecret:''});
+ try {
+  assert.deepEqual(await studioCalendar.run(request({action:'status'})),{configured:false,connected:false,calendars:[]});
+  await assert.rejects(()=>studioCalendar.run(request({action:'begin'})),{code:'failed-precondition'});
+  await assert.rejects(()=>studioCalendar.run({...request({action:'status'}),auth:null}),{code:'unauthenticated'});
+ } finally {if(previous===undefined)delete process.env.GOOGLE_CALENDAR_OAUTH;else process.env.GOOGLE_CALENDAR_OAUTH=previous;}
+});

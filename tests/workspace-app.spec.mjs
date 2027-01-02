@@ -6,7 +6,7 @@ async function boot(page, employeeName = null) {
         'firebase-auth.js': `export const getAuth=()=>({}); export const signOut=async()=>{}; export const signInWithEmailAndPassword=async()=>{}; export const sendPasswordResetEmail=async()=>{}; export const onAuthStateChanged=(_,callback)=>queueMicrotask(()=>callback({email:${JSON.stringify(employeeName ? 'staff@example.test' : 'heyweiweiweimy@gmail.com')},uid:'test-user'}));`,
         'firebase-functions.js': `export const getFunctions=()=>({});export const httpsCallable=(_,name)=>async data=>{if(name==='studioCalendar') {
             window.calendarCalls||=[];window.calendarCalls.push(data);
-            if(data.action==='status')return {data:{connected:true,calendars:[{id:'work',summary:'Studio'},{id:'leave',summary:'Leave'},{id:'holiday',summary:'Holidays in Malaysia'}]}};
+            if(data.action==='status')return {data:{configured:window.calendarConfigured!==false,connected:window.calendarConfigured!==false,calendars:[{id:'work',summary:'Studio'},{id:'leave',summary:'Leave'},{id:'holiday',summary:'Holidays in Malaysia'}]}};
             if(data.action==='events') {
                 if(window.calendarFail)throw Error('Google 暫時無法連線');
                 const events=[{id:'popup',source:'google',title:'Studio Popup',start:'2027-01-30',last:'2027-02-02',allDay:true,time:'',calendarName:'Studio',location:'KL',link:'https://calendar.google.com/calendar/event?eid=test'},{id:'meeting-1',source:'google',title:'Team meeting',start:'2027-01-15',last:'2027-01-15',time:'14:00',allDay:false,calendarName:'Studio'},{id:'meeting-2',source:'google',title:'Team meeting',start:'2027-01-22',last:'2027-01-22',time:'14:00',allDay:false,calendarName:'Studio'},{id:'leave',source:'google',title:'Leave day',start:'2027-01-15',last:'2027-01-15',time:'',allDay:true,calendarName:'Leave'}];
@@ -313,3 +313,15 @@ for(const width of [390,1280]) {
     expect(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth)).toBe(false);
  });
 }
+
+test('work calendar remains usable when Google setup is not configured',async({page})=>{
+    await page.addInitScript(()=>{window.calendarConfigured=false;});
+    await page.clock.setFixedTime(new Date('2027-01-15T12:00:00+08:00'));
+    await boot(page);
+    await expect(page.locator('#studio-calendar-status')).toContainText('尚未完成設定');
+    await page.locator('.planner-connection > summary').click();
+    await expect(page.locator('#studio-calendar-connect')).toBeDisabled();
+    await page.evaluate(()=>window.selectStudioDay('2027-01-01'));
+    await expect(page.locator('#studio-calendar-day-list')).toContainText('Demon Bonnet');
+    expect(await page.evaluate(()=>window.calendarCalls.some(call=>call.action==='events'))).toBe(false);
+});

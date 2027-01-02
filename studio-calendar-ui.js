@@ -13,14 +13,14 @@ function loadIdentity() {
 }
 export function installStudioCalendar({getItems,isAdmin,call,escapeHtml:esc,inlineString:arg}) {
     const byId=id=>document.getElementById(id);
-    let month=malaysiaDate().slice(0,7),selected=malaysiaDate(),source='all',maker='all',events=[],connected=false,calendars=[],available=[],status='尚未連結 Google Calendar。工單安排可直接查看。',error=false;
+    let month=malaysiaDate().slice(0,7),selected=malaysiaDate(),source='all',maker='all',events=[],configured=true,connected=false,calendars=[],available=[],status='尚未連結 Google Calendar。工單安排可直接查看。',error=false;
     let checked=false,statusPending=false,busy=false,fetching=false,requestVersion=0,session=0,loadedMonth='',loadedAt=0,codeClient=null,draftIds=null;
     const fail=exception=>{error=true;status=['functions/not-found','functions/internal'].includes(exception.code)?'Google Calendar 尚未完成連結設定，工單安排可直接查看。':exception.message || '日曆載入失敗，請重試。';};
     function renderConnection() {
         byId('studio-calendar-status').textContent=status;
         byId('studio-calendar-status').classList.toggle('planner-error',error);
-        byId('studio-calendar-connect').textContent=codeClient?'使用 Google 帳號繼續':connected?'重新連結 Google':'連結 Google 行事曆';
-        byId('studio-calendar-connect').disabled=busy || statusPending;
+        byId('studio-calendar-connect').textContent=!configured?'Google 日曆待設定':codeClient?'使用 Google 帳號繼續':connected?'重新連結 Google':'連結 Google 行事曆';
+        byId('studio-calendar-connect').disabled=busy || statusPending || !configured;
         byId('studio-calendar-refresh').disabled=busy || fetching;
         byId('studio-calendar-disconnect').hidden=!connected;
         byId('studio-calendar-disconnect').disabled=busy;
@@ -35,8 +35,8 @@ export function installStudioCalendar({getItems,isAdmin,call,escapeHtml:esc,inli
         checked=true;statusPending=true; const version=session;
         try {
             const result=await call({action:'status'});if(version!==session || !isAdmin())return;
-            connected=result.connected;calendars=result.calendars || [];
-            status=connected?'已連結 Google Calendar，正在載入活動…':'尚未連結 Google Calendar。工單安排可直接查看。';
+            configured=result.configured!==false;connected=Boolean(result.connected && configured);calendars=result.calendars || [];
+            status=!configured?'Google Calendar 尚未完成設定；工單安排可直接查看。':connected?'已連結 Google Calendar，正在載入活動…':'尚未連結 Google Calendar。工單安排可直接查看。';
             if(connected)await fetchEvents(true);
         }catch(exception){if(version===session)fail(exception);}
         if(version===session){statusPending=false;render();}
@@ -131,7 +131,7 @@ export function installStudioCalendar({getItems,isAdmin,call,escapeHtml:esc,inli
         try{await call({action:'disconnect'});if(account!==session)return;window.resetStudioCalendar();checked=true;status='Google 日曆已解除連結。';render();return;}
         catch(exception){if(account===session)fail(exception);}finally{if(account===session){busy=false;render();}}
     };
-    window.resetStudioCalendar=()=>{++session;++requestVersion;events=[];connected=false;calendars=[];available=[];draftIds=null;checked=false;statusPending=false;busy=false;fetching=false;loadedMonth='';codeClient=null;error=false;status='尚未連結 Google Calendar。工單安排可直接查看。';};
+    window.resetStudioCalendar=()=>{++session;++requestVersion;events=[];configured=true;connected=false;calendars=[];available=[];draftIds=null;checked=false;statusPending=false;busy=false;fetching=false;loadedMonth='';codeClient=null;error=false;status='尚未連結 Google Calendar。工單安排可直接查看。';};
     byId('studio-calendar-options').addEventListener('change',()=>{draftIds=Array.from(byId('studio-calendar-options').querySelectorAll('input:checked')).map(input=>available[Number(input.value)]?.id).filter(Boolean);});
     window.renderStudioCalendar=render;
     setInterval(()=>{if(isAdmin() && !document.hidden && connected && !busy)void fetchEvents();},300000);

@@ -28,3 +28,7 @@ OAuth code 單次使用，綁定管理員與十分鐘期限；解除連結會取
 - https://developers.google.com/identity/oauth2/web/guides/use-code-model
 - https://developers.google.com/workspace/calendar/api/v3/reference/events/list
 - https://developers.google.com/workspace/calendar/api/auth
+
+## 分階段發布
+
+可先發布工單月曆，Google 授權尚未配置時，`GOOGLE_CALENDAR_OAUTH` 使用空 `clientId`／`clientSecret` 的 JSON。後端僅對管理員回傳 `configured: false`，前台顯示待設定並停用 Google 連結，不呼叫 Google Events API。此狀態不代表已同步日曆；取得正式 OAuth client 設定後，更新該 Secret 並重新部署 `studioCalendar`，再完成授權及選取來源。
